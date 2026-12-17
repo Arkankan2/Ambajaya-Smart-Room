@@ -4,24 +4,28 @@ import '../utils/app_theme.dart';
 import '../utils/constants.dart';
 import '../widgets/status_indicator.dart';
 
-/// Halaman Pengaturan Ambang Batas sensor (suhu, kelembapan, dan LDR).
-class SettingsScreen extends StatefulWidget {
-  const SettingsScreen({
+/// Halaman Pengaturan Ambang Batas sensor (suhu, kelembapan, LDR) dan akun.
+class SettingsPage extends StatefulWidget {
+  const SettingsPage({
     super.key,
     required this.state,
+    this.userEmail,
     this.isSaving = false,
     this.onSaveSettings,
+    this.onSignOut,
   });
 
   final SmartRoomState state;
+  final String? userEmail;
   final bool isSaving;
   final Future<void> Function(RoomSettings settings)? onSaveSettings;
+  final VoidCallback? onSignOut;
 
   @override
-  State<SettingsScreen> createState() => _SettingsScreenState();
+  State<SettingsPage> createState() => _SettingsPageState();
 }
 
-class _SettingsScreenState extends State<SettingsScreen> {
+class _SettingsPageState extends State<SettingsPage> {
   late double _temperatureLimit;
   late double _humidityLimit;
   late int _ldrLimit;
@@ -34,7 +38,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   @override
-  void didUpdateWidget(covariant SettingsScreen oldWidget) {
+  void didUpdateWidget(covariant SettingsPage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!_hasLocalEdits &&
         (oldWidget.state.settings.temperatureLimit !=
@@ -76,8 +80,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final canSave =
-        !widget.isSaving && widget.state.errorMessage == null && widget.onSaveSettings != null;
+    final canSave = !widget.isSaving &&
+        widget.state.errorMessage == null &&
+        widget.onSaveSettings != null;
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
@@ -174,6 +179,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
         const SizedBox(height: 20),
         const _HardwarePinInfoCard(),
+        if (widget.onSignOut != null) ...[
+          const SizedBox(height: 16),
+          _AccountSessionCard(
+            userEmail: widget.userEmail ?? 'demo@ambajaya.local',
+            onSignOut: widget.onSignOut!,
+          ),
+        ],
       ],
     );
   }
@@ -352,6 +364,70 @@ class _PinRow extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _AccountSessionCard extends StatelessWidget {
+  const _AccountSessionCard({
+    required this.userEmail,
+    required this.onSignOut,
+  });
+
+  final String userEmail;
+  final VoidCallback onSignOut;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: AppTheme.navyPrimary.withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: const Icon(
+                Icons.account_circle_outlined,
+                color: AppTheme.navyPrimary,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Sesi Pengguna',
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w800,
+                      color: AppTheme.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    userEmail,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: AppTheme.textSecondary,
+                    ),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+              ),
+            ),
+            OutlinedButton.icon(
+              onPressed: onSignOut,
+              icon: const Icon(Icons.logout_rounded, size: 18),
+              label: const Text('Keluar'),
+            ),
+          ],
+        ),
       ),
     );
   }

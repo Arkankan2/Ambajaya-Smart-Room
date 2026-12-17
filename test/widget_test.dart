@@ -216,6 +216,7 @@ void main() {
           SmartRoomApp(
             dataService: dataService,
             historyService: historyService,
+            initialAuthenticated: true,
           ),
         );
         await tester.pumpAndSettle();
@@ -255,6 +256,7 @@ void main() {
           SmartRoomApp(
             dataService: dataService,
             historyService: historyService,
+            initialAuthenticated: true,
           ),
         );
         await tester.pumpAndSettle();
@@ -312,7 +314,11 @@ void main() {
       ]);
 
       await tester.pumpWidget(
-        SmartRoomApp(dataService: dataService, historyService: historyService),
+        SmartRoomApp(
+          dataService: dataService,
+          historyService: historyService,
+          initialAuthenticated: true,
+        ),
       );
       await tester.pumpAndSettle();
 
@@ -333,5 +339,68 @@ void main() {
       expect(dataService.lastSavedSettings, isNotNull);
       expect(dataService.lastSavedSettings!.temperatureLimit, 30.0);
     });
+
+    testWidgets(
+      'AuthGate navigates from LoginPage to Dashboard and opens SensorDetailPage with passed model',
+      (WidgetTester tester) async {
+        final now = DateTime.now();
+        final dataService = FakeRoomDataService(
+          SmartRoomState(
+            sensors: SensorData(
+              temperature: 31.4,
+              humidity: 66.0,
+              irDetected: false,
+              ldrValue: 1800,
+              lastUpdate: now.millisecondsSinceEpoch,
+            ),
+            control: const ControlData(buzzer: false, mode: RoomMode.automatic),
+            settings: const RoomSettings.defaults(),
+            espStatus: EspConnectionStatus.online,
+            lastObservedUpdateAt: now,
+            isLoading: false,
+            isFirebaseConnected: true,
+          ),
+        );
+        final historyService = FakeRoomHistoryService(const []);
+
+        await tester.pumpWidget(
+          SmartRoomApp(
+            dataService: dataService,
+            historyService: historyService,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Masuk ke Akun'), findsOneWidget);
+        await tester.ensureVisible(find.text('Masuk Cepat (Mode Demo)'));
+        await tester.tap(find.text('Masuk Cepat (Mode Demo)'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Suhu Ruangan'), findsOneWidget);
+
+        await tester.tap(find.text('Suhu Ruangan'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Sensor DHT11'), findsOneWidget);
+        expect(find.text('Pin ESP32: GPIO 4'), findsOneWidget);
+        expect(find.text('dht11_temperature'), findsOneWidget);
+
+        await tester.scrollUntilVisible(find.text('Kembali'), 200);
+        await tester.tap(find.text('Kembali'));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('Batas'));
+        await tester.pumpAndSettle();
+        await tester.scrollUntilVisible(
+          find.text('Keluar'),
+          200,
+          scrollable: find.byType(Scrollable).last,
+        );
+        await tester.tap(find.text('Keluar'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Masuk ke Akun'), findsOneWidget);
+      },
+    );
   });
 }

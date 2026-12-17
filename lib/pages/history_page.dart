@@ -1,11 +1,11 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import '../models/sensor_model.dart';
 import '../utils/app_theme.dart';
 import '../widgets/status_indicator.dart';
 
 /// Halaman Riwayat Aktivitas sensor, buzzer, dan perubahan mode.
-class HistoryScreen extends StatefulWidget {
-  const HistoryScreen({
+class HistoryPage extends StatefulWidget {
+  const HistoryPage({
     super.key,
     required this.state,
     required this.entries,
@@ -19,10 +19,10 @@ class HistoryScreen extends StatefulWidget {
   final Future<void> Function()? onClearHistory;
 
   @override
-  State<HistoryScreen> createState() => _HistoryScreenState();
+  State<HistoryPage> createState() => _HistoryPageState();
 }
 
-class _HistoryScreenState extends State<HistoryScreen> {
+class _HistoryPageState extends State<HistoryPage> {
   HistoryCategory? _selectedCategory;
   List<HistoryEntry> _cachedFiltered = const [];
   List<HistoryEntry>? _lastSourceEntries;
@@ -390,3 +390,4 @@ class _EmptyHistoryView extends StatelessWidget {
     );
   }
 }
+

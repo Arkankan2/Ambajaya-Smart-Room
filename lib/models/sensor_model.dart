@@ -437,6 +437,181 @@ class SmartRoomState {
   }
 }
 
+/// Jenis sensor fisik pada perangkat ESP32 untuk tampilan detail.
+enum SensorKind {
+  temperature,
+  humidity,
+  light,
+  irObject,
+}
+
+/// Tingkat kondisi pembacaan sensor untuk pemetaan warna indikator.
+enum SensorHealth {
+  normal,
+  warning,
+  danger,
+  offline,
+  info,
+}
+
+/// Object model ringkasan sensor yang dikirim antar halaman via Navigator
+/// ke [SensorDetailPage].
+class DeviceSensorSummary {
+  const DeviceSensorSummary({
+    required this.id,
+    required this.kind,
+    required this.title,
+    required this.moduleName,
+    required this.pinLabel,
+    required this.valueText,
+    required this.unit,
+    required this.thresholdText,
+    required this.statusLabel,
+    required this.health,
+    required this.description,
+    required this.technicalNotes,
+    this.progress,
+    this.lastUpdate,
+  });
+
+  final String id;
+  final SensorKind kind;
+  final String title;
+  final String moduleName;
+  final String pinLabel;
+  final String valueText;
+  final String unit;
+  final String thresholdText;
+  final String statusLabel;
+  final SensorHealth health;
+  final String description;
+  final String technicalNotes;
+  final double? progress;
+  final DateTime? lastUpdate;
+
+  static DeviceSensorSummary temperatureFromState(SmartRoomState state) {
+    final temp = state.sensors?.temperature;
+    final hasValue = temp != null;
+    final isAlert = hasValue && temp >= state.settings.temperatureLimit;
+    return DeviceSensorSummary(
+      id: 'dht11_temperature',
+      kind: SensorKind.temperature,
+      title: 'Suhu Ruangan',
+      moduleName: 'Sensor DHT11',
+      pinLabel: AppConstants.pinDht11,
+      valueText: hasValue ? temp.toStringAsFixed(1) : '--',
+      unit: '°C',
+      thresholdText:
+          '${state.settings.temperatureLimit.toStringAsFixed(1)} °C',
+      statusLabel: !hasValue
+          ? 'Belum Ada Data'
+          : (isAlert ? 'Melewati Batas' : 'Normal'),
+      health: !hasValue
+          ? SensorHealth.offline
+          : (isAlert ? SensorHealth.danger : SensorHealth.normal),
+      description: isAlert
+          ? 'Suhu ruangan melewati set point. Pada mode Otomatis, buzzer peringatan akan diaktifkan oleh ESP32.'
+          : 'Suhu ruangan berada di bawah set point yang ditetapkan.',
+      technicalNotes:
+          'Pembacaan suhu diambil dari sensor digital DHT11 pada ${AppConstants.pinDht11} dan dikirim berkala ke Firebase Realtime Database.',
+      progress: hasValue ? (temp / 50.0).clamp(0.0, 1.0) : null,
+      lastUpdate: state.effectiveLastUpdate,
+    );
+  }
+
+  static DeviceSensorSummary humidityFromState(SmartRoomState state) {
+    final hum = state.sensors?.humidity;
+    final hasValue = hum != null;
+    final isAlert = hasValue && hum >= state.settings.humidityLimit;
+    return DeviceSensorSummary(
+      id: 'dht11_humidity',
+      kind: SensorKind.humidity,
+      title: 'Kelembapan Udara',
+      moduleName: 'Sensor DHT11',
+      pinLabel: AppConstants.pinDht11,
+      valueText: hasValue ? hum.toStringAsFixed(1) : '--',
+      unit: '%',
+      thresholdText:
+          '${state.settings.humidityLimit.toStringAsFixed(1)} %',
+      statusLabel: !hasValue
+          ? 'Belum Ada Data'
+          : (isAlert ? 'Melewati Batas' : 'Normal'),
+      health: !hasValue
+          ? SensorHealth.offline
+          : (isAlert ? SensorHealth.warning : SensorHealth.normal),
+      description: isAlert
+          ? 'Kelembapan udara melewati batas aman ruangan.'
+          : 'Kelembapan udara berada dalam kondisi normal.',
+      technicalNotes:
+          'Kelembapan relatif (%) dibaca bersamaan dengan suhu dari DHT11 pada ${AppConstants.pinDht11}.',
+      progress: hasValue ? (hum / 100.0).clamp(0.0, 1.0) : null,
+      lastUpdate: state.effectiveLastUpdate,
+    );
+  }
+
+  static DeviceSensorSummary lightFromState(SmartRoomState state) {
+    final ldr = state.sensors?.ldrValue;
+    final condition = state.lightCondition;
+    final health = switch (condition) {
+      LightCondition.bright => SensorHealth.normal,
+      LightCondition.dim => SensorHealth.info,
+      LightCondition.dark => SensorHealth.warning,
+      null => SensorHealth.offline,
+    };
+    return DeviceSensorSummary(
+      id: 'ldr_light',
+      kind: SensorKind.light,
+      title: 'Intensitas Cahaya (LDR)',
+      moduleName: 'Sensor LDR Analog',
+      pinLabel: AppConstants.pinLdr,
+      valueText: ldr != null ? '$ldr' : '--',
+      unit: 'ADC',
+      thresholdText: '< ${state.settings.ldrLimit} ADC (Gelap)',
+      statusLabel: condition?.label ?? 'Belum Ada Data',
+      health: health,
+      description: condition == LightCondition.dark
+          ? 'Kondisi ruangan tergolong gelap berdasarkan nilai ADC mentah di bawah ambang batas.'
+          : 'Intensitas cahaya relatif berada di atas batas kondisi gelap.',
+      technicalNotes:
+          'Nilai 0–4095 merupakan pembacaan ADC 12-bit mentah ESP32 pada ${AppConstants.pinLdr} (rata-rata 8 sampel), bukan satuan lux.',
+      progress: ldr != null
+          ? (ldr / AppConstants.ldrMaxAdc).clamp(0.0, 1.0)
+          : null,
+      lastUpdate: state.effectiveLastUpdate,
+    );
+  }
+
+  static DeviceSensorSummary fc51FromState(SmartRoomState state) {
+    final detected = state.sensors?.irDetected;
+    final hasValue = detected != null;
+    return DeviceSensorSummary(
+      id: 'fc51_object',
+      kind: SensorKind.irObject,
+      title: 'Deteksi Objek (FC-51)',
+      moduleName: 'Sensor Inframerah FC-51',
+      pinLabel: AppConstants.pinFc51,
+      valueText: !hasValue ? '--' : (detected ? 'Ada' : 'Kosong'),
+      unit: '',
+      thresholdText: 'Logika Digital (Aktif LOW)',
+      statusLabel: !hasValue
+          ? 'Belum Ada Data'
+          : (detected ? 'Objek Terdeteksi' : 'Tidak Terdeteksi'),
+      health: !hasValue
+          ? SensorHealth.offline
+          : (detected ? SensorHealth.warning : SensorHealth.normal),
+      description: !hasValue
+          ? 'Menunggu sinyal pembacaan dari sensor inframerah FC-51.'
+          : (detected
+              ? 'Objek terdeteksi di area pantauan dan dicatat ke log aktivitas tanpa diasumsikan sebagai identifikasi manusia.'
+              : 'Area pantauan sensor FC-51 saat ini bebas objek.'),
+      technicalNotes:
+          'Sensor FC-51 terhubung ke ${AppConstants.pinFc51} dan mengirimkan sinyal digital status deteksi objek.',
+      progress: hasValue ? (detected ? 1.0 : 0.0) : null,
+      lastUpdate: state.effectiveLastUpdate,
+    );
+  }
+}
+
 double? _toDouble(dynamic value) {
   if (value == null) return null;
   if (value is double) return value;

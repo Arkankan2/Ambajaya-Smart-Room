@@ -1,12 +1,12 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import '../models/sensor_model.dart';
 import '../utils/app_theme.dart';
 import '../utils/constants.dart';
 import '../widgets/status_indicator.dart';
 
 /// Halaman Kontrol Buzzer dan pemilihan Mode Otomatis / Manual.
-class ControlScreen extends StatelessWidget {
-  const ControlScreen({
+class ControlPage extends StatelessWidget {
+  const ControlPage({
     super.key,
     required this.state,
     this.isSubmitting = false,
@@ -464,3 +464,4 @@ class _BuzzerControlCard extends StatelessWidget {
     );
   }
 }
+
