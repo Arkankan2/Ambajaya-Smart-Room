@@ -4,7 +4,8 @@ class AppConstants {
   AppConstants._();
 
   static const String appName = 'Ambajaya SmartRoom';
-  static const String appSubtitle = 'Smart Room Monitoring & Alert System';
+  static const String appSubtitle = 'Monitoring & Kontrol Ruangan IoT';
+  static const String appLogoAsset = 'logo/logo aplikasi.jpg';
 
   // Opsional: isi URL Realtime Database jika tidak tercantum di google-services.json
   // Contoh: 'https://nama-project-default-rtdb.asia-southeast1.firebasedatabase.app'

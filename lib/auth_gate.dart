@@ -1,69 +1,32 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import 'pages/login_page.dart';
+import 'state/auth_provider.dart';
 
-/// Gerbang autentikasi aplikasi (AuthGate).
-/// Pada Tahap 1 mengelola sesi login lokal sementara; akan terhubung ke
-/// Firebase Authentication pada Tahap 5.
-class AuthGate extends StatefulWidget {
+/// Gerbang autentikasi aplikasi yang membaca status sesi dari [AuthProvider].
+class AuthGate extends StatelessWidget {
   const AuthGate({
     super.key,
-    required this.authenticatedBuilder,
-    this.initialAuthenticated = false,
-    this.initialEmail = 'demo@ambajaya.local',
+    required this.authenticatedChild,
   });
 
-  final Widget Function(
-    BuildContext context,
-    String userEmail,
-    VoidCallback onSignOut,
-  ) authenticatedBuilder;
-  final bool initialAuthenticated;
-  final String initialEmail;
-
-  @override
-  State<AuthGate> createState() => _AuthGateState();
-}
-
-class _AuthGateState extends State<AuthGate> {
-  late bool _isAuthenticated;
-  late String _userEmail;
-
-  @override
-  void initState() {
-    super.initState();
-    _isAuthenticated = widget.initialAuthenticated;
-    _userEmail = widget.initialEmail;
-  }
-
-  void _handleSignedIn(String email) {
-    setState(() {
-      _isAuthenticated = true;
-      _userEmail = email;
-    });
-  }
-
-  void _handleSignOut() {
-    setState(() {
-      _isAuthenticated = false;
-    });
-  }
+  final Widget authenticatedChild;
 
   @override
   Widget build(BuildContext context) {
+    final isAuthenticated =
+        context.select<AuthProvider, bool>((auth) => auth.isAuthenticated);
+
     return AnimatedSwitcher(
       duration: const Duration(milliseconds: 240),
-      child: _isAuthenticated
+      child: isAuthenticated
           ? KeyedSubtree(
               key: const ValueKey('authenticated_shell'),
-              child: widget.authenticatedBuilder(
-                context,
-                _userEmail,
-                _handleSignOut,
-              ),
+              child: authenticatedChild,
             )
-          : KeyedSubtree(
-              key: const ValueKey('login_page'),
-              child: LoginPage(onAuthenticated: _handleSignedIn),
+          : const KeyedSubtree(
+              key: ValueKey('login_page'),
+              child: LoginPage(),
             ),
     );
   }

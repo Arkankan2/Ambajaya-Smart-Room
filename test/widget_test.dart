@@ -6,6 +6,8 @@ import 'package:smart_room_monitoring/main.dart';
 import 'package:smart_room_monitoring/models/sensor_model.dart';
 import 'package:smart_room_monitoring/services/firebase_service.dart';
 import 'package:smart_room_monitoring/services/history_service.dart';
+import 'package:smart_room_monitoring/state/auth_provider.dart';
+import 'package:smart_room_monitoring/state/smart_room_provider.dart';
 
 class FakeRoomDataService implements RoomDataService {
   FakeRoomDataService(this._state);
@@ -187,6 +189,77 @@ void main() {
         const SensorData(ldrValue: 3000).classifyLight(limit),
         LightCondition.bright,
       );
+    });
+  });
+
+  group('Provider state management', () {
+    test('AuthProvider manages sign in, demo mode, and sign out', () async {
+      final auth = AuthProvider();
+      expect(auth.isAuthenticated, isFalse);
+
+      final invalid = await auth.signIn(email: 'invalid', password: '123');
+      expect(invalid, isFalse);
+      expect(auth.errorMessage, isNotNull);
+
+      final valid = await auth.signIn(
+        email: 'mahasiswa@kampus.ac.id',
+        password: 'password123',
+      );
+      expect(valid, isTrue);
+      expect(auth.isAuthenticated, isTrue);
+      expect(auth.userEmail, 'mahasiswa@kampus.ac.id');
+
+      await auth.signOut();
+      expect(auth.isAuthenticated, isFalse);
+
+      auth.signInDemo();
+      expect(auth.isAuthenticated, isTrue);
+      expect(auth.userEmail, 'demo@ambajaya.local');
+    });
+
+    test('SmartRoomProvider updates mode, buzzer, and settings via services',
+        () async {
+      final now = DateTime.now();
+      final dataService = FakeRoomDataService(
+        SmartRoomState(
+          sensors: SensorData(
+            temperature: 28.0,
+            humidity: 60.0,
+            irDetected: false,
+            ldrValue: 1800,
+            lastUpdate: now.millisecondsSinceEpoch,
+          ),
+          control: const ControlData(buzzer: false, mode: RoomMode.automatic),
+          settings: const RoomSettings.defaults(),
+          espStatus: EspConnectionStatus.online,
+          lastObservedUpdateAt: now,
+          isLoading: false,
+          isFirebaseConnected: true,
+        ),
+      );
+      final historyService = FakeRoomHistoryService(const []);
+      final provider = SmartRoomProvider(
+        dataService: dataService,
+        historyService: historyService,
+      );
+      await provider.initialize();
+
+      final modeRes = await provider.setMode(RoomMode.manual);
+      expect(modeRes.success, isTrue);
+      expect(provider.roomState.control?.mode, RoomMode.manual);
+
+      final buzzerRes = await provider.setBuzzer(true);
+      expect(buzzerRes.success, isTrue);
+      expect(provider.roomState.control?.buzzer, isTrue);
+
+      final saveRes = await provider.updateLdrLimit(1900);
+      expect(saveRes.success, isTrue);
+      expect(provider.roomState.settings.ldrLimit, 1900);
+      expect(provider.historyEntries, isNotEmpty);
+
+      provider.dispose();
+      await dataService.dispose();
+      await historyService.dispose();
     });
   });
 
@@ -396,6 +469,11 @@ void main() {
           200,
           scrollable: find.byType(Scrollable).last,
         );
+        await tester.drag(
+          find.byType(Scrollable).last,
+          const Offset(0, -120),
+        );
+        await tester.pumpAndSettle();
         await tester.tap(find.text('Keluar'));
         await tester.pumpAndSettle();
 

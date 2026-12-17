@@ -3,7 +3,7 @@ import '../models/sensor_model.dart';
 import '../utils/app_theme.dart';
 import '../widgets/status_indicator.dart';
 
-/// Halaman detail sensor/perangkat yang menerima passing object model [DeviceSensorSummary].
+/// Halaman detail sensor ringkas dengan passing object model [DeviceSensorSummary].
 class SensorDetailPage extends StatelessWidget {
   const SensorDetailPage({
     super.key,
@@ -60,26 +60,20 @@ class SensorDetailPage extends StatelessWidget {
     final accent = _accentColor;
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text(summary.title),
-      ),
+      appBar: AppBar(title: Text(summary.title)),
       body: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
           children: [
             Container(
-              padding: const EdgeInsets.all(20),
+              padding: const EdgeInsets.all(18),
               decoration: BoxDecoration(
                 gradient: const LinearGradient(
-                  colors: [
-                    AppTheme.navyDark,
-                    AppTheme.navyPrimary,
-                    AppTheme.navySurface,
-                  ],
+                  colors: [AppTheme.navyDark, AppTheme.navyPrimary],
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                 ),
-                borderRadius: BorderRadius.circular(22),
+                borderRadius: BorderRadius.circular(20),
                 boxShadow: AppTheme.softCardShadow,
               ),
               child: Column(
@@ -88,15 +82,12 @@ class SensorDetailPage extends StatelessWidget {
                   Row(
                     children: [
                       Container(
-                        padding: const EdgeInsets.all(12),
+                        padding: const EdgeInsets.all(10),
                         decoration: BoxDecoration(
                           color: accent.withValues(alpha: 0.2),
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(
-                            color: accent.withValues(alpha: 0.45),
-                          ),
+                          borderRadius: BorderRadius.circular(12),
                         ),
-                        child: Icon(_icon, color: Colors.white, size: 28),
+                        child: Icon(_icon, color: Colors.white, size: 24),
                       ),
                       const SizedBox(width: 12),
                       Expanded(
@@ -107,16 +98,15 @@ class SensorDetailPage extends StatelessWidget {
                               summary.moduleName,
                               style: const TextStyle(
                                 color: Colors.white,
-                                fontSize: 17,
+                                fontSize: 16,
                                 fontWeight: FontWeight.w800,
                               ),
                             ),
-                            const SizedBox(height: 2),
                             Text(
                               'Pin ESP32: ${summary.pinLabel}',
                               style: const TextStyle(
                                 color: Color(0xFFBAE6FD),
-                                fontSize: 12.5,
+                                fontSize: 12,
                               ),
                             ),
                           ],
@@ -125,10 +115,11 @@ class SensorDetailPage extends StatelessWidget {
                       StatusIndicator(
                         label: summary.statusLabel,
                         tone: _tone,
+                        compact: true,
                       ),
                     ],
                   ),
-                  const SizedBox(height: 20),
+                  const SizedBox(height: 16),
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.baseline,
                     textBaseline: TextBaseline.alphabetic,
@@ -137,18 +128,18 @@ class SensorDetailPage extends StatelessWidget {
                         summary.valueText,
                         style: const TextStyle(
                           color: Colors.white,
-                          fontSize: 40,
+                          fontSize: 36,
                           fontWeight: FontWeight.w800,
                           fontFeatures: [FontFeature.tabularFigures()],
                         ),
                       ),
                       if (summary.unit.isNotEmpty) ...[
-                        const SizedBox(width: 8),
+                        const SizedBox(width: 6),
                         Text(
                           summary.unit,
                           style: const TextStyle(
                             color: Color(0xFF7DD3FC),
-                            fontSize: 18,
+                            fontSize: 16,
                             fontWeight: FontWeight.w700,
                           ),
                         ),
@@ -156,64 +147,54 @@ class SensorDetailPage extends StatelessWidget {
                     ],
                   ),
                   if (summary.progress != null) ...[
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 12),
                     ClipRRect(
                       borderRadius: BorderRadius.circular(999),
-                      child: TweenAnimationBuilder<double>(
-                        tween: Tween<double>(begin: 0, end: summary.progress!),
-                        duration: const Duration(milliseconds: 420),
-                        curve: Curves.easeOutCubic,
-                        builder: (context, value, _) {
-                          return LinearProgressIndicator(
-                            value: value,
-                            minHeight: 8,
-                            backgroundColor:
-                                Colors.white.withValues(alpha: 0.16),
-                            color: accent,
-                          );
-                        },
+                      child: LinearProgressIndicator(
+                        value: summary.progress,
+                        minHeight: 7,
+                        backgroundColor: Colors.white.withValues(alpha: 0.16),
+                        color: accent,
                       ),
                     ),
                   ],
                 ],
               ),
             ),
-            const SizedBox(height: 16),
-            _DetailInfoCard(
-              title: 'Ringkasan Kondisi',
-              children: [
-                _InfoRow(label: 'ID Sensor', value: summary.id),
-                _InfoRow(label: 'Ambang Batas', value: summary.thresholdText),
-                _InfoRow(
-                  label: 'Pembaruan Terakhir',
-                  value: formatDateTime(summary.lastUpdate),
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  summary.description,
-                  style: const TextStyle(
-                    fontSize: 13,
-                    color: AppTheme.textPrimary,
-                    height: 1.45,
-                  ),
-                ),
-              ],
-            ),
             const SizedBox(height: 14),
-            _DetailInfoCard(
-              title: 'Catatan Teknis Perangkat Keras',
-              children: [
-                Text(
-                  summary.technicalNotes,
-                  style: const TextStyle(
-                    fontSize: 13,
-                    color: AppTheme.textSecondary,
-                    height: 1.45,
-                  ),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _InfoRow(label: 'ID', value: summary.id),
+                    _InfoRow(label: 'Ambang Batas', value: summary.thresholdText),
+                    _InfoRow(
+                      label: 'Update',
+                      value: formatDateTime(summary.lastUpdate),
+                    ),
+                    const Divider(height: 20, color: AppTheme.borderSubtle),
+                    Text(
+                      summary.description,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        color: AppTheme.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      summary.technicalNotes,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppTheme.textSecondary,
+                      ),
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ),
-            const SizedBox(height: 18),
+            const SizedBox(height: 16),
             ElevatedButton.icon(
               onPressed: () => Navigator.of(context).pop(),
               icon: const Icon(Icons.arrow_back_rounded),
@@ -221,44 +202,6 @@ class SensorDetailPage extends StatelessWidget {
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _DetailInfoCard extends StatelessWidget {
-  const _DetailInfoCard({
-    required this.title,
-    required this.children,
-  });
-
-  final String title;
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: AppTheme.cardBackground,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppTheme.borderSubtle),
-        boxShadow: AppTheme.softCardShadow,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            title,
-            style: const TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w800,
-              color: AppTheme.navyDark,
-            ),
-          ),
-          const SizedBox(height: 12),
-          ...children,
-        ],
       ),
     );
   }
@@ -276,7 +219,7 @@ class _InfoRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 5),
+      padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [

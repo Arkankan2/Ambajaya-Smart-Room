@@ -1,15 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../state/auth_provider.dart';
 import '../utils/app_theme.dart';
 import '../utils/constants.dart';
+import '../widgets/app_logo.dart';
 
-/// Halaman Login & Registrasi (Kerangka Tahap 1 sebelum integrasi Firebase Auth di Tahap 5).
+/// Halaman Login & Registrasi yang terhubung ke [AuthProvider].
 class LoginPage extends StatefulWidget {
-  const LoginPage({
-    super.key,
-    required this.onAuthenticated,
-  });
-
-  final ValueChanged<String> onAuthenticated;
+  const LoginPage({super.key});
 
   @override
   State<LoginPage> createState() => _LoginPageState();
@@ -30,77 +28,77 @@ class _LoginPageState extends State<LoginPage> {
     super.dispose();
   }
 
-  void _submit() {
+  Future<void> _submit() async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
-    widget.onAuthenticated(_emailController.text.trim());
+    final auth = context.read<AuthProvider>();
+    final email = _emailController.text.trim();
+    final password = _passwordController.text;
+
+    if (_isRegisterMode) {
+      await auth.register(email: email, password: password);
+    } else {
+      await auth.signIn(email: email, password: password);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    final isBusy = context.select<AuthProvider, bool>((auth) => auth.isBusy);
+    final errorMessage =
+        context.select<AuthProvider, String?>((auth) => auth.errorMessage);
+
     return Scaffold(
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
             padding: const EdgeInsets.all(20),
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 440),
+              constraints: const BoxConstraints(maxWidth: 420),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Container(
-                    padding: const EdgeInsets.all(22),
+                    padding: const EdgeInsets.all(20),
                     decoration: BoxDecoration(
                       gradient: const LinearGradient(
-                        colors: [
-                          AppTheme.navyDark,
-                          AppTheme.navyPrimary,
-                          AppTheme.navySurface,
-                        ],
+                        colors: [AppTheme.navyDark, AppTheme.navyPrimary],
                         begin: Alignment.topLeft,
                         end: Alignment.bottomRight,
                       ),
-                      borderRadius: BorderRadius.circular(24),
+                      borderRadius: BorderRadius.circular(22),
                       boxShadow: AppTheme.softCardShadow,
                     ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                    child: const Row(
                       children: [
-                        Container(
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: AppTheme.cyanAccent.withValues(alpha: 0.18),
-                            borderRadius: BorderRadius.circular(14),
-                            border: Border.all(
-                              color: AppTheme.cyanAccent.withValues(alpha: 0.35),
-                            ),
-                          ),
-                          child: const Icon(
-                            Icons.hub_rounded,
-                            color: AppTheme.cyanBright,
-                            size: 28,
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        const Text(
-                          AppConstants.appName,
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 22,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        const Text(
-                          AppConstants.appSubtitle,
-                          style: TextStyle(
-                            color: Color(0xFFBAE6FD),
-                            fontSize: 13,
+                        AppLogo(size: 56, borderRadius: 16),
+                        SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                AppConstants.appName,
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 20,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                              SizedBox(height: 3),
+                              Text(
+                                AppConstants.appSubtitle,
+                                style: TextStyle(
+                                  color: Color(0xFFBAE6FD),
+                                  fontSize: 12.5,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ],
                     ),
                   ),
-                  const SizedBox(height: 18),
+                  const SizedBox(height: 16),
                   Container(
                     padding: const EdgeInsets.all(20),
                     decoration: BoxDecoration(
@@ -115,39 +113,30 @@ class _LoginPageState extends State<LoginPage> {
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           Text(
-                            _isRegisterMode ? 'Daftar Akun Baru' : 'Masuk ke Akun',
+                            _isRegisterMode ? 'Daftar Akun' : 'Masuk ke Akun',
                             style: const TextStyle(
                               fontSize: 18,
                               fontWeight: FontWeight.w800,
                               color: AppTheme.navyDark,
                             ),
                           ),
-                          const SizedBox(height: 6),
-                          const Text(
-                            'Tahap 1: Kerangka autentikasi lokal (integrasi Firebase Auth pada Tahap 5).',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: AppTheme.textSecondary,
-                            ),
-                          ),
-                          const SizedBox(height: 18),
+                          const SizedBox(height: 16),
                           TextFormField(
                             controller: _emailController,
                             keyboardType: TextInputType.emailAddress,
                             decoration: const InputDecoration(
                               labelText: 'Email',
-                              hintText: 'contoh@kampus.ac.id',
                               prefixIcon: Icon(Icons.email_outlined),
                             ),
                             validator: (value) {
                               final text = value?.trim() ?? '';
                               if (text.isEmpty || !text.contains('@')) {
-                                return 'Masukkan alamat email yang valid.';
+                                return 'Masukkan email yang valid.';
                               }
                               return null;
                             },
                           ),
-                          const SizedBox(height: 14),
+                          const SizedBox(height: 12),
                           TextFormField(
                             controller: _passwordController,
                             obscureText: _obscurePassword,
@@ -167,39 +156,48 @@ class _LoginPageState extends State<LoginPage> {
                             ),
                             validator: (value) {
                               if ((value ?? '').length < 6) {
-                                return 'Kata sandi minimal 6 karakter.';
+                                return 'Minimal 6 karakter.';
                               }
                               return null;
                             },
                           ),
-                          const SizedBox(height: 18),
-                          ElevatedButton.icon(
-                            onPressed: _submit,
-                            icon: Icon(
-                              _isRegisterMode
-                                  ? Icons.person_add_alt_1_rounded
-                                  : Icons.login_rounded,
+                          if (errorMessage != null) ...[
+                            const SizedBox(height: 10),
+                            Text(
+                              errorMessage,
+                              style: const TextStyle(
+                                color: AppTheme.statusDanger,
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
-                            label: Text(
-                              _isRegisterMode ? 'Daftar & Masuk' : 'Masuk',
+                          ],
+                          const SizedBox(height: 18),
+                          ElevatedButton(
+                            onPressed: isBusy ? null : _submit,
+                            child: Text(
+                              _isRegisterMode ? 'Daftar' : 'Masuk',
                             ),
                           ),
                           const SizedBox(height: 10),
-                          OutlinedButton.icon(
-                            onPressed: () =>
-                                widget.onAuthenticated('demo@ambajaya.local'),
-                            icon: const Icon(Icons.flash_on_rounded),
-                            label: const Text('Masuk Cepat (Mode Demo)'),
+                          OutlinedButton(
+                            onPressed: isBusy
+                                ? null
+                                : () =>
+                                    context.read<AuthProvider>().signInDemo(),
+                            child: const Text('Masuk Cepat (Mode Demo)'),
                           ),
-                          const SizedBox(height: 8),
+                          const SizedBox(height: 6),
                           TextButton(
-                            onPressed: () => setState(
-                              () => _isRegisterMode = !_isRegisterMode,
-                            ),
+                            onPressed: isBusy
+                                ? null
+                                : () => setState(
+                                      () => _isRegisterMode = !_isRegisterMode,
+                                    ),
                             child: Text(
                               _isRegisterMode
-                                  ? 'Sudah punya akun? Masuk di sini'
-                                  : 'Belum punya akun? Daftar baru',
+                                  ? 'Sudah punya akun? Masuk'
+                                  : 'Belum punya akun? Daftar',
                             ),
                           ),
                         ],

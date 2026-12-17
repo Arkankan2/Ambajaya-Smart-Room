@@ -1,24 +1,20 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import '../models/sensor_model.dart';
+import '../state/smart_room_provider.dart';
 import '../utils/app_theme.dart';
 import '../utils/constants.dart';
 import '../widgets/status_indicator.dart';
 import 'sensor_detail_page.dart';
 
-/// Halaman khusus Monitoring Sensor: DHT11, FC-51, dan LDR.
+/// Halaman Monitoring Sensor dengan tampilan ringkas: DHT11, FC-51, dan LDR.
 class MonitoringPage extends StatelessWidget {
   const MonitoringPage({
     super.key,
-    required this.state,
-    this.onUpdateLdrLimit,
     this.onOpenSettings,
-    this.onRetryConnection,
   });
 
-  final SmartRoomState state;
-  final ValueChanged<int>? onUpdateLdrLimit;
   final VoidCallback? onOpenSettings;
-  final VoidCallback? onRetryConnection;
 
   void _openDetail(BuildContext context, DeviceSensorSummary summary) {
     Navigator.of(context).push(
@@ -28,20 +24,41 @@ class MonitoringPage extends StatelessWidget {
     );
   }
 
+  Future<void> _handleUpdateLdrLimit(BuildContext context, int newLimit) async {
+    final result =
+        await context.read<SmartRoomProvider>().updateLdrLimit(newLimit);
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(result.message),
+          backgroundColor:
+              result.success ? AppTheme.navyPrimary : AppTheme.statusDanger,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final state =
+        context.select<SmartRoomProvider, SmartRoomState>((p) => p.roomState);
     final sensors = state.sensors;
     final settings = state.settings;
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
       children: [
-        SystemStatusBanner(state: state, onRetry: onRetryConnection),
+        SystemStatusBanner(
+          state: state,
+          onRetry: () => context.read<SmartRoomProvider>().retryConnection(),
+        ),
         if (state.isMockup ||
             state.errorMessage != null ||
             state.isLoading ||
             !state.isEspOnline)
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
         _Dht11MonitoringCard(
           sensors: sensors,
           settings: settings,
@@ -54,7 +71,7 @@ class MonitoringPage extends StatelessWidget {
             DeviceSensorSummary.humidityFromState(state),
           ),
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 12),
         _Fc51MonitoringCard(
           sensors: sensors,
           onInspectDetail: () => _openDetail(
@@ -62,11 +79,11 @@ class MonitoringPage extends StatelessWidget {
             DeviceSensorSummary.fc51FromState(state),
           ),
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 12),
         _LdrMonitoringCard(
           sensors: sensors,
           settings: settings,
-          onUpdateLdrLimit: onUpdateLdrLimit,
+          onUpdateLdrLimit: (val) => _handleUpdateLdrLimit(context, val),
           onOpenSettings: onOpenSettings,
           onInspectDetail: () => _openDetail(
             context,
@@ -100,74 +117,42 @@ class _Dht11MonitoringCard extends StatelessWidget {
 
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(18),
+        padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: AppTheme.cyanAccent.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: const Icon(
-                    Icons.thermostat_auto_rounded,
-                    color: AppTheme.cyanAccent,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                const Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Sensor DHT11 (Suhu & Kelembapan)',
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w800,
-                          color: AppTheme.textPrimary,
-                        ),
-                      ),
-                      Text(
-                        'Pin Data: ${AppConstants.pinDht11}',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: AppTheme.textSecondary,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
+            _SensorCardTitle(
+              icon: Icons.thermostat_auto_rounded,
+              iconColor: AppTheme.cyanAccent,
+              title: 'DHT11 • Suhu & Kelembapan',
+              subtitle: AppConstants.pinDht11,
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 14),
             InkWell(
               borderRadius: BorderRadius.circular(14),
               onTap: onInspectTemp,
               child: _MetricProgressRow(
-                label: 'Suhu Ruangan',
+                label: 'Suhu',
                 valueText:
                     temp != null ? '${temp.toStringAsFixed(1)} °C' : '-- °C',
                 limitText:
-                    'Batas: ${settings.temperatureLimit.toStringAsFixed(1)} °C',
+                    'Batas ${settings.temperatureLimit.toStringAsFixed(1)} °C',
                 progress: temp != null ? (temp / 50.0).clamp(0.0, 1.0) : 0.0,
                 isAlert: tempAlert,
                 hasData: temp != null,
                 alertColor: AppTheme.statusDanger,
               ),
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 12),
             InkWell(
               borderRadius: BorderRadius.circular(14),
               onTap: onInspectHumidity,
               child: _MetricProgressRow(
-                label: 'Kelembapan Udara',
+                label: 'Kelembapan',
                 valueText:
                     hum != null ? '${hum.toStringAsFixed(1)} %' : '-- %',
                 limitText:
-                    'Batas: ${settings.humidityLimit.toStringAsFixed(1)} %',
+                    'Batas ${settings.humidityLimit.toStringAsFixed(1)} %',
                 progress: hum != null ? (hum / 100.0).clamp(0.0, 1.0) : 0.0,
                 isAlert: humAlert,
                 hasData: hum != null,
@@ -207,7 +192,7 @@ class _MetricProgressRow extends StatelessWidget {
         : (isAlert ? alertColor : AppTheme.statusNormal);
 
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: AppTheme.background,
         borderRadius: BorderRadius.circular(14),
@@ -228,7 +213,7 @@ class _MetricProgressRow extends StatelessWidget {
               ),
               StatusIndicator(
                 label: !hasData
-                    ? 'Belum Tersedia'
+                    ? 'Kosong'
                     : (isAlert ? 'Melewati Batas' : 'Normal'),
                 tone: !hasData
                     ? IndicatorTone.offline
@@ -237,7 +222,7 @@ class _MetricProgressRow extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 6),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             crossAxisAlignment: CrossAxisAlignment.end,
@@ -248,7 +233,7 @@ class _MetricProgressRow extends StatelessWidget {
                   valueText,
                   key: ValueKey(valueText),
                   style: const TextStyle(
-                    fontSize: 24,
+                    fontSize: 22,
                     fontWeight: FontWeight.w800,
                     color: AppTheme.navyPrimary,
                     fontFeatures: [FontFeature.tabularFigures()],
@@ -265,7 +250,7 @@ class _MetricProgressRow extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
           ClipRRect(
             borderRadius: BorderRadius.circular(999),
             child: TweenAnimationBuilder<double>(
@@ -275,7 +260,7 @@ class _MetricProgressRow extends StatelessWidget {
               builder: (context, value, _) {
                 return LinearProgressIndicator(
                   value: value,
-                  minHeight: 8,
+                  minHeight: 7,
                   backgroundColor: AppTheme.borderSubtle,
                   color: activeColor,
                 );
@@ -310,130 +295,83 @@ class _Fc51MonitoringCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(20),
         onTap: onInspectDetail,
         child: Padding(
-          padding: const EdgeInsets.all(18),
+          padding: const EdgeInsets.all(16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: AppTheme.navyPrimary.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: const Icon(
-                      Icons.sensors_rounded,
-                      color: AppTheme.navyPrimary,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  const Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Sensor FC-51 (Deteksi Objek IR)',
-                          style: TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w800,
-                            color: AppTheme.textPrimary,
-                          ),
-                        ),
-                        Text(
-                          'Pin OUT: ${AppConstants.pinFc51}',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: AppTheme.textSecondary,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const Icon(
-                    Icons.chevron_right_rounded,
-                    color: AppTheme.textSecondary,
-                  ),
-                ],
+              const _SensorCardTitle(
+                icon: Icons.sensors_rounded,
+                iconColor: AppTheme.navyPrimary,
+                title: 'FC-51 • Deteksi Objek IR',
+                subtitle: AppConstants.pinFc51,
+                trailing: Icon(
+                  Icons.chevron_right_rounded,
+                  color: AppTheme.textSecondary,
+                ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 12),
               AnimatedContainer(
-                duration: const Duration(milliseconds: 300),
-                padding: const EdgeInsets.all(16),
+                duration: const Duration(milliseconds: 280),
+                padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
                   color: toneColor.withValues(alpha: 0.08),
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(
-                    color: toneColor.withValues(alpha: 0.35),
-                  ),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: toneColor.withValues(alpha: 0.35)),
                 ),
                 child: Row(
                   children: [
                     AnimatedScale(
                       scale: detected == true ? 1.07 : 1.0,
-                      duration: const Duration(milliseconds: 280),
+                      duration: const Duration(milliseconds: 260),
                       curve: Curves.easeOutBack,
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 300),
-                        width: 60,
-                        height: 60,
-                        padding: const EdgeInsets.all(6),
+                      child: Container(
+                        width: 46,
+                        height: 46,
                         decoration: BoxDecoration(
-                          color: toneColor.withValues(alpha: 0.1),
+                          color: toneColor.withValues(alpha: 0.16),
                           shape: BoxShape.circle,
-                          border: Border.all(
-                            color: toneColor.withValues(alpha: 0.25),
-                          ),
                         ),
-                        child: Container(
-                          decoration: BoxDecoration(
-                            color: toneColor.withValues(alpha: 0.18),
-                            shape: BoxShape.circle,
-                          ),
-                          child: AnimatedSwitcher(
-                            duration: const Duration(milliseconds: 220),
-                            transitionBuilder: (child, animation) =>
-                                ScaleTransition(scale: animation, child: child),
-                            child: Icon(
-                              !hasData
-                                  ? Icons.help_outline_rounded
-                                  : (detected
-                                      ? Icons.visibility_rounded
-                                      : Icons.check_circle_outline_rounded),
-                              key: ValueKey(detected),
-                              color: toneColor,
-                              size: 26,
-                            ),
+                        child: AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 200),
+                          child: Icon(
+                            !hasData
+                                ? Icons.help_outline_rounded
+                                : (detected
+                                    ? Icons.visibility_rounded
+                                    : Icons.check_circle_outline_rounded),
+                            key: ValueKey(detected),
+                            color: toneColor,
+                            size: 24,
                           ),
                         ),
                       ),
                     ),
-                    const SizedBox(width: 14),
+                    const SizedBox(width: 12),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
                             !hasData
-                                ? 'Status Belum Tersedia'
+                                ? 'Belum Tersedia'
                                 : (detected
                                     ? 'Objek Terdeteksi'
                                     : 'Tidak Terdeteksi'),
                             style: TextStyle(
-                              fontSize: 16.5,
+                              fontSize: 15.5,
                               fontWeight: FontWeight.w800,
                               color: toneColor,
                             ),
                           ),
-                          const SizedBox(height: 4),
+                          const SizedBox(height: 2),
                           Text(
                             !hasData
-                                ? 'Menunggu pembacaan logika digital dari GPIO 27.'
+                                ? 'Menunggu data sensor IR.'
                                 : (detected
-                                    ? 'Sensor inframerah mendeteksi objek di sekitar sensor dan mencatatnya ke riwayat.'
-                                    : 'Area pantauan sensor FC-51 dalam kondisi bebas objek.'),
+                                    ? 'Aktivitas objek dicatat ke riwayat.'
+                                    : 'Area sensor bebas objek.'),
                             style: const TextStyle(
-                              fontSize: 12.5,
+                              fontSize: 12,
                               color: AppTheme.textSecondary,
                             ),
                           ),
@@ -496,55 +434,23 @@ class _LdrMonitoringCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(20),
         onTap: onInspectDetail,
         child: Padding(
-          padding: const EdgeInsets.all(18),
+          padding: const EdgeInsets.all(16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: AppTheme.statusWarning.withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: const Icon(
-                      Icons.light_mode_rounded,
-                      color: AppTheme.statusWarning,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  const Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Sensor LDR (Intensitas Cahaya Relatif)',
-                          style: TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w800,
-                            color: AppTheme.textPrimary,
-                          ),
-                        ),
-                        Text(
-                          'Pin AO: ${AppConstants.pinLdr} • ADC 12-bit (0–4095)',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: AppTheme.textSecondary,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const Icon(
-                    Icons.chevron_right_rounded,
-                    color: AppTheme.textSecondary,
-                  ),
-                ],
+              const _SensorCardTitle(
+                icon: Icons.light_mode_rounded,
+                iconColor: AppTheme.statusWarning,
+                title: 'LDR • Cahaya Relatif',
+                subtitle: '${AppConstants.pinLdr} • ADC 0–4095',
+                trailing: Icon(
+                  Icons.chevron_right_rounded,
+                  color: AppTheme.textSecondary,
+                ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 12),
               Container(
-                padding: const EdgeInsets.all(14),
+                padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
                   color: AppTheme.background,
                   borderRadius: BorderRadius.circular(14),
@@ -561,7 +467,7 @@ class _LdrMonitoringCard extends StatelessWidget {
                             ldr != null ? '$ldr ADC' : '-- ADC',
                             key: ValueKey(ldr),
                             style: const TextStyle(
-                              fontSize: 25,
+                              fontSize: 22,
                               fontWeight: FontWeight.w800,
                               color: AppTheme.navyPrimary,
                               fontFeatures: [FontFeature.tabularFigures()],
@@ -569,12 +475,13 @@ class _LdrMonitoringCard extends StatelessWidget {
                           ),
                         ),
                         StatusIndicator(
-                          label: condition?.label ?? 'Belum Tersedia',
+                          label: condition?.label ?? 'Kosong',
                           tone: tone,
+                          compact: true,
                         ),
                       ],
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 10),
                     ClipRRect(
                       borderRadius: BorderRadius.circular(999),
                       child: TweenAnimationBuilder<double>(
@@ -584,28 +491,28 @@ class _LdrMonitoringCard extends StatelessWidget {
                         builder: (context, value, _) {
                           return LinearProgressIndicator(
                             value: value,
-                            minHeight: 10,
+                            minHeight: 8,
                             backgroundColor: AppTheme.borderSubtle,
                             color: barColor,
                           );
                         },
                       ),
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 6),
                     const Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Text(
                           '0 (Gelap)',
                           style: TextStyle(
-                            fontSize: 11.5,
+                            fontSize: 11,
                             color: AppTheme.textSecondary,
                           ),
                         ),
                         Text(
                           '4095 (Terang)',
                           style: TextStyle(
-                            fontSize: 11.5,
+                            fontSize: 11,
                             color: AppTheme.textSecondary,
                           ),
                         ),
@@ -614,26 +521,25 @@ class _LdrMonitoringCard extends StatelessWidget {
                   ],
                 ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 8),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Expanded(
                     child: Text(
-                      'Batas Gelap: < ${settings.ldrLimit} ADC (nilai mentah, belum dikalibrasi)',
+                      'Batas Gelap: < ${settings.ldrLimit} ADC (tanpa lux)',
                       style: const TextStyle(
                         fontSize: 12,
                         color: AppTheme.textSecondary,
                       ),
                     ),
                   ),
-                  TextButton.icon(
+                  TextButton(
                     onPressed: onOpenSettings ??
                         (onUpdateLdrLimit != null
                             ? () => _showQuickLdrDialog(context)
                             : null),
-                    icon: const Icon(Icons.tune_rounded, size: 16),
-                    label: const Text('Atur Batas'),
+                    child: const Text('Atur'),
                   ),
                 ],
               ),
@@ -652,7 +558,7 @@ class _LdrMonitoringCard extends StatelessWidget {
         return StatefulBuilder(
           builder: (ctx, setModalState) {
             return AlertDialog(
-              title: const Text('Atur Batas Cahaya LDR'),
+              title: const Text('Batas Cahaya LDR'),
               content: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -673,13 +579,6 @@ class _LdrMonitoringCard extends StatelessWidget {
                       setModalState(() => tempLimit = val.round());
                     },
                   ),
-                  const Text(
-                    'Kondisi dianggap Gelap jika nilai ADC mentah di bawah batas.',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: AppTheme.textSecondary,
-                    ),
-                  ),
                 ],
               ),
               actions: [
@@ -699,6 +598,62 @@ class _LdrMonitoringCard extends StatelessWidget {
           },
         );
       },
+    );
+  }
+}
+
+class _SensorCardTitle extends StatelessWidget {
+  const _SensorCardTitle({
+    required this.icon,
+    required this.iconColor,
+    required this.title,
+    required this.subtitle,
+    this.trailing,
+  });
+
+  final IconData icon;
+  final Color iconColor;
+  final String title;
+  final String subtitle;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Container(
+          padding: const EdgeInsets.all(9),
+          decoration: BoxDecoration(
+            color: iconColor.withValues(alpha: 0.12),
+            borderRadius: BorderRadius.circular(11),
+          ),
+          child: Icon(icon, color: iconColor, size: 20),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: const TextStyle(
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w800,
+                  color: AppTheme.textPrimary,
+                ),
+              ),
+              Text(
+                subtitle,
+                style: const TextStyle(
+                  fontSize: 11.5,
+                  color: AppTheme.textSecondary,
+                ),
+              ),
+            ],
+          ),
+        ),
+        ?trailing,
+      ],
     );
   }
 }

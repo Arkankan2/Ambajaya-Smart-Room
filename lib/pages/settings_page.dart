@@ -1,25 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import '../models/sensor_model.dart';
+import '../state/auth_provider.dart';
+import '../state/smart_room_provider.dart';
 import '../utils/app_theme.dart';
 import '../utils/constants.dart';
 import '../widgets/status_indicator.dart';
 
-/// Halaman Pengaturan Ambang Batas sensor (suhu, kelembapan, LDR) dan akun.
+/// Halaman Pengaturan Ambang Batas & Sesi Akun yang ringkas.
 class SettingsPage extends StatefulWidget {
-  const SettingsPage({
-    super.key,
-    required this.state,
-    this.userEmail,
-    this.isSaving = false,
-    this.onSaveSettings,
-    this.onSignOut,
-  });
-
-  final SmartRoomState state;
-  final String? userEmail;
-  final bool isSaving;
-  final Future<void> Function(RoomSettings settings)? onSaveSettings;
-  final VoidCallback? onSignOut;
+  const SettingsPage({super.key});
 
   @override
   State<SettingsPage> createState() => _SettingsPageState();
@@ -30,28 +20,26 @@ class _SettingsPageState extends State<SettingsPage> {
   late double _humidityLimit;
   late int _ldrLimit;
   bool _hasLocalEdits = false;
+  RoomSettings? _lastSyncedSettings;
 
   @override
   void initState() {
     super.initState();
-    _syncFromState(widget.state.settings);
+    final initial = context.read<SmartRoomProvider>().roomState.settings;
+    _syncFromState(initial);
   }
 
   @override
-  void didUpdateWidget(covariant SettingsPage oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (!_hasLocalEdits &&
-        (oldWidget.state.settings.temperatureLimit !=
-                widget.state.settings.temperatureLimit ||
-            oldWidget.state.settings.humidityLimit !=
-                widget.state.settings.humidityLimit ||
-            oldWidget.state.settings.ldrLimit !=
-                widget.state.settings.ldrLimit)) {
-      _syncFromState(widget.state.settings);
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final incoming = context.read<SmartRoomProvider>().roomState.settings;
+    if (!_hasLocalEdits && incoming != _lastSyncedSettings) {
+      _syncFromState(incoming);
     }
   }
 
   void _syncFromState(RoomSettings settings) {
+    _lastSyncedSettings = settings;
     _temperatureLimit = settings.temperatureLimit.clamp(15.0, 50.0);
     _humidityLimit = settings.humidityLimit.clamp(20.0, 95.0);
     _ldrLimit = settings.ldrLimit.clamp(200, 3800);
@@ -63,10 +51,19 @@ class _SettingsPageState extends State<SettingsPage> {
       humidityLimit: double.parse(_humidityLimit.toStringAsFixed(1)),
       ldrLimit: _ldrLimit,
     );
-    await widget.onSaveSettings?.call(updated);
-    if (mounted) {
-      setState(() => _hasLocalEdits = false);
-    }
+    final result = await context.read<SmartRoomProvider>().saveSettings(updated);
+    if (!mounted) return;
+    setState(() => _hasLocalEdits = false);
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(result.message),
+          backgroundColor:
+              result.success ? AppTheme.navyPrimary : AppTheme.statusDanger,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
   }
 
   void _resetDefaults() {
@@ -80,22 +77,25 @@ class _SettingsPageState extends State<SettingsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final canSave = !widget.isSaving &&
-        widget.state.errorMessage == null &&
-        widget.onSaveSettings != null;
+    final provider = context.watch<SmartRoomProvider>();
+    final state = provider.roomState;
+    final isSaving = provider.isSavingSettings;
+    final userEmail =
+        context.select<AuthProvider, String?>((auth) => auth.userEmail);
+    final canSave = !isSaving && state.errorMessage == null;
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
       children: [
-        if (widget.state.isMockup) ...[
+        if (state.isMockup) ...[
           const MockupDataBanner(),
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
         ],
         _ThresholdCard(
           icon: Icons.thermostat_rounded,
           accentColor: AppTheme.statusDanger,
-          title: 'Batas Suhu Ruangan',
-          subtitle: 'Buzzer aktif otomatis saat suhu >= batas ini.',
+          title: 'Batas Suhu',
+          subtitle: 'Aktif saat suhu >= batas',
           valueLabel: '${_temperatureLimit.toStringAsFixed(1)} °C',
           value: _temperatureLimit,
           min: 15,
@@ -108,12 +108,12 @@ class _SettingsPageState extends State<SettingsPage> {
             });
           },
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 12),
         _ThresholdCard(
           icon: Icons.water_drop_rounded,
           accentColor: const Color(0xFF0284C7),
           title: 'Batas Kelembapan',
-          subtitle: 'Peringatan aktif saat kelembapan >= batas ini.',
+          subtitle: 'Aktif saat kelembapan >= batas',
           valueLabel: '${_humidityLimit.toStringAsFixed(1)} %',
           value: _humidityLimit,
           min: 20,
@@ -126,13 +126,12 @@ class _SettingsPageState extends State<SettingsPage> {
             });
           },
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 12),
         _ThresholdCard(
           icon: Icons.light_mode_rounded,
           accentColor: AppTheme.statusWarning,
-          title: 'Batas Cahaya LDR (ADC)',
-          subtitle:
-              'Kondisi dianggap Gelap jika ADC mentah (0–4095) < batas ini. Tidak memakai satuan lux.',
+          title: 'Batas Cahaya LDR',
+          subtitle: 'Gelap jika ADC < batas (tanpa lux)',
           valueLabel: '$_ldrLimit ADC',
           value: _ldrLimit.toDouble(),
           min: 200,
@@ -145,22 +144,21 @@ class _SettingsPageState extends State<SettingsPage> {
             });
           },
         ),
-        const SizedBox(height: 18),
+        const SizedBox(height: 16),
         Row(
           children: [
             Expanded(
-              child: OutlinedButton.icon(
-                onPressed: widget.isSaving ? null : _resetDefaults,
-                icon: const Icon(Icons.restart_alt_rounded),
-                label: const Text('Default'),
+              child: OutlinedButton(
+                onPressed: isSaving ? null : _resetDefaults,
+                child: const Text('Default'),
               ),
             ),
-            const SizedBox(width: 12),
+            const SizedBox(width: 10),
             Expanded(
               flex: 2,
               child: ElevatedButton.icon(
                 onPressed: canSave ? _handleSave : null,
-                icon: widget.isSaving
+                icon: isSaving
                     ? const SizedBox(
                         width: 18,
                         height: 18,
@@ -171,21 +169,19 @@ class _SettingsPageState extends State<SettingsPage> {
                       )
                     : const Icon(Icons.save_rounded),
                 label: Text(
-                  widget.isSaving ? 'Menyimpan...' : 'Simpan ke Firebase',
+                  isSaving ? 'Menyimpan...' : 'Simpan ke Firebase',
                 ),
               ),
             ),
           ],
         ),
-        const SizedBox(height: 20),
+        const SizedBox(height: 16),
         const _HardwarePinInfoCard(),
-        if (widget.onSignOut != null) ...[
-          const SizedBox(height: 16),
-          _AccountSessionCard(
-            userEmail: widget.userEmail ?? 'demo@ambajaya.local',
-            onSignOut: widget.onSignOut!,
-          ),
-        ],
+        const SizedBox(height: 12),
+        _AccountSessionCard(
+          userEmail: userEmail ?? 'demo@ambajaya.local',
+          onSignOut: () => context.read<AuthProvider>().signOut(),
+        ),
       ],
     );
   }
@@ -220,21 +216,21 @@ class _ThresholdCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(14),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               children: [
                 Container(
-                  padding: const EdgeInsets.all(10),
+                  padding: const EdgeInsets.all(9),
                   decoration: BoxDecoration(
                     color: accentColor.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(11),
                   ),
-                  child: Icon(icon, color: accentColor),
+                  child: Icon(icon, color: accentColor, size: 20),
                 ),
-                const SizedBox(width: 12),
+                const SizedBox(width: 10),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -242,16 +238,15 @@ class _ThresholdCard extends StatelessWidget {
                       Text(
                         title,
                         style: const TextStyle(
-                          fontSize: 14.5,
+                          fontSize: 14,
                           fontWeight: FontWeight.w800,
                           color: AppTheme.textPrimary,
                         ),
                       ),
-                      const SizedBox(height: 2),
                       Text(
                         subtitle,
                         style: const TextStyle(
-                          fontSize: 12,
+                          fontSize: 11.5,
                           color: AppTheme.textSecondary,
                         ),
                       ),
@@ -261,15 +256,12 @@ class _ThresholdCard extends StatelessWidget {
                 const SizedBox(width: 8),
                 Container(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 11,
-                    vertical: 6,
+                    horizontal: 10,
+                    vertical: 5,
                   ),
                   decoration: BoxDecoration(
                     color: AppTheme.navyPrimary.withValues(alpha: 0.08),
                     borderRadius: BorderRadius.circular(999),
-                    border: Border.all(
-                      color: AppTheme.navyPrimary.withValues(alpha: 0.14),
-                    ),
                   ),
                   child: AnimatedSwitcher(
                     duration: const Duration(milliseconds: 180),
@@ -277,7 +269,7 @@ class _ThresholdCard extends StatelessWidget {
                       valueLabel,
                       key: ValueKey(valueLabel),
                       style: const TextStyle(
-                        fontSize: 14,
+                        fontSize: 13.5,
                         fontWeight: FontWeight.w800,
                         color: AppTheme.navyPrimary,
                         fontFeatures: [FontFeature.tabularFigures()],
@@ -287,14 +279,12 @@ class _ThresholdCard extends StatelessWidget {
                 ),
               ],
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 6),
             Slider(
               value: value,
               min: min,
               max: max,
               divisions: divisions,
-              activeColor: AppTheme.cyanAccent,
-              inactiveColor: AppTheme.borderSubtle,
               onChanged: onChanged,
             ),
           ],
@@ -311,23 +301,29 @@ class _HardwarePinInfoCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return const Card(
       child: Padding(
-        padding: EdgeInsets.all(16),
+        padding: EdgeInsets.all(14),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Konfigurasi Pin ESP32 DevKit V1',
+              'Pin ESP32 DevKit V1',
               style: TextStyle(
-                fontSize: 14.5,
+                fontSize: 14,
                 fontWeight: FontWeight.w800,
                 color: AppTheme.navyDark,
               ),
             ),
-            SizedBox(height: 10),
-            _PinRow(name: 'Sensor FC-51 (OUT)', pin: AppConstants.pinFc51),
-            _PinRow(name: 'Sensor DHT11 (DATA)', pin: AppConstants.pinDht11),
-            _PinRow(name: 'Sensor LDR (AO)', pin: AppConstants.pinLdr),
-            _PinRow(name: 'Passive Buzzer', pin: AppConstants.pinBuzzer),
+            SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                _PinChip(label: 'FC-51: ${AppConstants.pinFc51}'),
+                _PinChip(label: 'DHT11: ${AppConstants.pinDht11}'),
+                _PinChip(label: 'LDR: ${AppConstants.pinLdr}'),
+                _PinChip(label: 'Buzzer: ${AppConstants.pinBuzzer}'),
+              ],
+            ),
           ],
         ),
       ),
@@ -335,35 +331,27 @@ class _HardwarePinInfoCard extends StatelessWidget {
   }
 }
 
-class _PinRow extends StatelessWidget {
-  const _PinRow({required this.name, required this.pin});
+class _PinChip extends StatelessWidget {
+  const _PinChip({required this.label});
 
-  final String name;
-  final String pin;
+  final String label;
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Text(
-            name,
-            style: const TextStyle(
-              fontSize: 12.5,
-              color: AppTheme.textSecondary,
-            ),
-          ),
-          Text(
-            pin,
-            style: const TextStyle(
-              fontSize: 12.5,
-              fontWeight: FontWeight.w700,
-              color: AppTheme.navyPrimary,
-            ),
-          ),
-        ],
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: AppTheme.background,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: AppTheme.borderSubtle),
+      ),
+      child: Text(
+        label,
+        style: const TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w700,
+          color: AppTheme.navyPrimary,
+        ),
       ),
     );
   }
@@ -382,48 +370,29 @@ class _AccountSessionCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(14),
         child: Row(
           children: [
-            Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: AppTheme.navyPrimary.withValues(alpha: 0.08),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: const Icon(
-                Icons.account_circle_outlined,
-                color: AppTheme.navyPrimary,
-              ),
+            const Icon(
+              Icons.account_circle_outlined,
+              color: AppTheme.navyPrimary,
+              size: 26,
             ),
-            const SizedBox(width: 12),
+            const SizedBox(width: 10),
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Sesi Pengguna',
-                    style: TextStyle(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w800,
-                      color: AppTheme.textPrimary,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    userEmail,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      color: AppTheme.textSecondary,
-                    ),
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ],
+              child: Text(
+                userEmail,
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: AppTheme.textPrimary,
+                ),
+                overflow: TextOverflow.ellipsis,
               ),
             ),
             OutlinedButton.icon(
               onPressed: onSignOut,
-              icon: const Icon(Icons.logout_rounded, size: 18),
+              icon: const Icon(Icons.logout_rounded, size: 17),
               label: const Text('Keluar'),
             ),
           ],

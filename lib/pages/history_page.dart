@@ -1,22 +1,13 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import '../models/sensor_model.dart';
+import '../state/smart_room_provider.dart';
 import '../utils/app_theme.dart';
 import '../widgets/status_indicator.dart';
 
-/// Halaman Riwayat Aktivitas sensor, buzzer, dan perubahan mode.
+/// Halaman Riwayat Aktivitas dengan tampilan ringkas.
 class HistoryPage extends StatefulWidget {
-  const HistoryPage({
-    super.key,
-    required this.state,
-    required this.entries,
-    this.isLoadingHistory = false,
-    this.onClearHistory,
-  });
-
-  final SmartRoomState state;
-  final List<HistoryEntry> entries;
-  final bool isLoadingHistory;
-  final Future<void> Function()? onClearHistory;
+  const HistoryPage({super.key});
 
   @override
   State<HistoryPage> createState() => _HistoryPageState();
@@ -28,16 +19,16 @@ class _HistoryPageState extends State<HistoryPage> {
   List<HistoryEntry>? _lastSourceEntries;
   HistoryCategory? _lastFilteredCategory;
 
-  List<HistoryEntry> get _filteredEntries {
-    if (identical(_lastSourceEntries, widget.entries) &&
+  List<HistoryEntry> _filterEntries(List<HistoryEntry> entries) {
+    if (identical(_lastSourceEntries, entries) &&
         _lastFilteredCategory == _selectedCategory) {
       return _cachedFiltered;
     }
-    _lastSourceEntries = widget.entries;
+    _lastSourceEntries = entries;
     _lastFilteredCategory = _selectedCategory;
     _cachedFiltered = _selectedCategory == null
-        ? widget.entries
-        : widget.entries
+        ? entries
+        : entries
             .where((item) => item.category == _selectedCategory)
             .toList(growable: false);
     return _cachedFiltered;
@@ -45,95 +36,108 @@ class _HistoryPageState extends State<HistoryPage> {
 
   @override
   Widget build(BuildContext context) {
-    final filtered = _filteredEntries;
+    return Selector<SmartRoomProvider,
+        ({bool isMockup, List<HistoryEntry> entries, bool isLoading})>(
+      selector: (_, p) => (
+        isMockup: p.roomState.isMockup,
+        entries: p.historyEntries,
+        isLoading: p.isLoadingHistory,
+      ),
+      builder: (context, data, _) {
+        final filtered = _filterEntries(data.entries);
 
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (widget.state.isMockup) ...[
-                const MockupDataBanner(),
-                const SizedBox(height: 12),
-              ],
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        return Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
-                    'Log Aktivitas Sistem',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w800,
-                      color: AppTheme.navyDark,
-                    ),
-                  ),
-                  if (widget.onClearHistory != null &&
-                      widget.entries.isNotEmpty)
-                    TextButton.icon(
-                      onPressed: () => _confirmClear(context),
-                      icon: const Icon(Icons.delete_outline_rounded, size: 18),
-                      label: const Text('Bersihkan'),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: [
-                    _FilterChipItem(
-                      label: 'Semua',
-                      selected: _selectedCategory == null,
-                      onSelected: () =>
-                          setState(() => _selectedCategory = null),
-                    ),
-                    ...HistoryCategory.values.map(
-                      (category) => Padding(
-                        padding: const EdgeInsets.only(left: 8),
-                        child: _FilterChipItem(
-                          label: category.label,
-                          selected: _selectedCategory == category,
-                          onSelected: () =>
-                              setState(() => _selectedCategory = category),
+                  if (data.isMockup) ...[
+                    const MockupDataBanner(),
+                    const SizedBox(height: 10),
+                  ],
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text(
+                        'Log Aktivitas',
+                        style: TextStyle(
+                          fontSize: 15.5,
+                          fontWeight: FontWeight.w800,
+                          color: AppTheme.navyDark,
                         ),
                       ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-        Expanded(
-          child: AnimatedSwitcher(
-            duration: const Duration(milliseconds: 220),
-            child: widget.isLoadingHistory
-                ? const Center(
-                    key: ValueKey('loading'),
-                    child: CircularProgressIndicator(color: AppTheme.cyanAccent),
-                  )
-                : filtered.isEmpty
-                    ? const _EmptyHistoryView(key: ValueKey('empty'))
-                    : ListView.separated(
-                        key: ValueKey(_selectedCategory?.name ?? 'all'),
-                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-                        itemCount: filtered.length,
-                        separatorBuilder: (_, _) => const SizedBox(height: 10),
-                        itemBuilder: (context, index) {
-                          final entry = filtered[index];
-                          return RepaintBoundary(
-                            child: _HistoryTile(
-                              key: ValueKey(entry.id),
-                              entry: entry,
+                      if (data.entries.isNotEmpty)
+                        TextButton.icon(
+                          onPressed: () => _confirmClear(context),
+                          icon:
+                              const Icon(Icons.delete_outline_rounded, size: 18),
+                          label: const Text('Hapus'),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        _FilterChipItem(
+                          label: 'Semua',
+                          selected: _selectedCategory == null,
+                          onSelected: () =>
+                              setState(() => _selectedCategory = null),
+                        ),
+                        ...HistoryCategory.values.map(
+                          (category) => Padding(
+                            padding: const EdgeInsets.only(left: 8),
+                            child: _FilterChipItem(
+                              label: category.label,
+                              selected: _selectedCategory == category,
+                              onSelected: () =>
+                                  setState(() => _selectedCategory = category),
                             ),
-                          );
-                        },
-                      ),
-          ),
-        ),
-      ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 220),
+                child: data.isLoading
+                    ? const Center(
+                        key: ValueKey('loading'),
+                        child: CircularProgressIndicator(
+                          color: AppTheme.cyanAccent,
+                        ),
+                      )
+                    : filtered.isEmpty
+                        ? const _EmptyHistoryView(key: ValueKey('empty'))
+                        : ListView.separated(
+                            key: ValueKey(_selectedCategory?.name ?? 'all'),
+                            padding: const EdgeInsets.fromLTRB(16, 6, 16, 24),
+                            itemCount: filtered.length,
+                            separatorBuilder: (_, _) =>
+                                const SizedBox(height: 10),
+                            itemBuilder: (context, index) {
+                              final entry = filtered[index];
+                              return RepaintBoundary(
+                                child: _HistoryTile(
+                                  key: ValueKey(entry.id),
+                                  entry: entry,
+                                ),
+                              );
+                            },
+                          ),
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 
@@ -142,9 +146,7 @@ class _HistoryPageState extends State<HistoryPage> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Hapus Riwayat?'),
-        content: const Text(
-          'Seluruh catatan log aktivitas pada node riwayat akan dihapus.',
-        ),
+        content: const Text('Semua catatan aktivitas akan dihapus.'),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
@@ -160,8 +162,19 @@ class _HistoryPageState extends State<HistoryPage> {
         ],
       ),
     );
-    if (confirmed == true) {
-      await widget.onClearHistory?.call();
+    if (confirmed == true && context.mounted) {
+      final result = await context.read<SmartRoomProvider>().clearHistory();
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(result.message),
+            backgroundColor:
+                result.success ? AppTheme.navyPrimary : AppTheme.statusDanger,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
     }
   }
 }
@@ -188,7 +201,7 @@ class _FilterChipItem extends StatelessWidget {
       labelStyle: TextStyle(
         color: selected ? Colors.white : AppTheme.textPrimary,
         fontWeight: FontWeight.w600,
-        fontSize: 12.5,
+        fontSize: 12,
       ),
       side: BorderSide(
         color: selected ? AppTheme.navyPrimary : AppTheme.borderSubtle,
@@ -210,7 +223,7 @@ class _HistoryTile extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         color: AppTheme.cardBackground,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(color: AppTheme.borderSubtle),
         boxShadow: AppTheme.softCardShadow,
       ),
@@ -219,29 +232,29 @@ class _HistoryTile extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Container(
-              width: 5,
+              width: 4,
               decoration: BoxDecoration(
                 color: color,
                 borderRadius: const BorderRadius.horizontal(
-                  left: Radius.circular(18),
+                  left: Radius.circular(16),
                 ),
               ),
             ),
             Expanded(
               child: Padding(
-                padding: const EdgeInsets.all(14),
+                padding: const EdgeInsets.all(12),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Container(
-                      padding: const EdgeInsets.all(10),
+                      padding: const EdgeInsets.all(9),
                       decoration: BoxDecoration(
                         color: color.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius: BorderRadius.circular(11),
                       ),
-                      child: Icon(icon, color: color, size: 22),
+                      child: Icon(icon, color: color, size: 20),
                     ),
-                    const SizedBox(width: 12),
+                    const SizedBox(width: 10),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -252,59 +265,39 @@ class _HistoryTile extends StatelessWidget {
                                 child: Text(
                                   entry.title,
                                   style: const TextStyle(
-                                    fontSize: 14,
+                                    fontSize: 13.5,
                                     fontWeight: FontWeight.w700,
                                     color: AppTheme.textPrimary,
                                   ),
                                 ),
                               ),
                               const SizedBox(width: 6),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 3,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: color.withValues(alpha: 0.1),
-                                  borderRadius: BorderRadius.circular(999),
-                                ),
-                                child: Text(
-                                  entry.category.label,
-                                  style: TextStyle(
-                                    fontSize: 10.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: color,
-                                  ),
+                              Text(
+                                entry.category.label,
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: color,
                                 ),
                               ),
                             ],
                           ),
-                          const SizedBox(height: 4),
+                          const SizedBox(height: 3),
                           Text(
                             entry.description,
                             style: const TextStyle(
-                              fontSize: 12.5,
+                              fontSize: 12,
                               color: AppTheme.textSecondary,
                             ),
                           ),
-                          const SizedBox(height: 8),
-                          Row(
-                            children: [
-                              const Icon(
-                                Icons.access_time_rounded,
-                                size: 13.5,
-                                color: AppTheme.textSecondary,
-                              ),
-                              const SizedBox(width: 4),
-                              Text(
-                                formatDateTime(entry.timestamp),
-                                style: const TextStyle(
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: AppTheme.textSecondary,
-                                ),
-                              ),
-                            ],
+                          const SizedBox(height: 6),
+                          Text(
+                            formatDateTime(entry.timestamp),
+                            style: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: AppTheme.textSecondary,
+                            ),
                           ),
                         ],
                       ),
@@ -363,25 +356,16 @@ class _EmptyHistoryView extends StatelessWidget {
           children: [
             Icon(
               Icons.history_toggle_off_rounded,
-              size: 54,
+              size: 48,
               color: AppTheme.statusOffline.withValues(alpha: 0.7),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 10),
             const Text(
-              'Belum ada riwayat aktivitas',
+              'Belum ada riwayat',
               style: TextStyle(
-                fontSize: 15,
+                fontSize: 14.5,
                 fontWeight: FontWeight.w700,
                 color: AppTheme.textPrimary,
-              ),
-            ),
-            const SizedBox(height: 4),
-            const Text(
-              'Perubahan ambang sensor, deteksi FC-51, cahaya, buzzer, dan mode akan tercatat di sini.',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 12.5,
-                color: AppTheme.textSecondary,
               ),
             ),
           ],
@@ -390,4 +374,3 @@ class _EmptyHistoryView extends StatelessWidget {
     );
   }
 }
-

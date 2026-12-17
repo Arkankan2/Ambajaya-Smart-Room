@@ -1,62 +1,86 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import '../models/sensor_model.dart';
+import '../state/smart_room_provider.dart';
 import '../utils/app_theme.dart';
 import '../utils/constants.dart';
 import '../widgets/status_indicator.dart';
 
-/// Halaman Kontrol Buzzer dan pemilihan Mode Otomatis / Manual.
+/// Halaman Kontrol Buzzer dan pemilihan Mode Otomatis / Manual yang ringkas.
 class ControlPage extends StatelessWidget {
-  const ControlPage({
-    super.key,
-    required this.state,
-    this.isSubmitting = false,
-    this.onModeChanged,
-    this.onBuzzerChanged,
-    this.onRetryConnection,
-  });
+  const ControlPage({super.key});
 
-  final SmartRoomState state;
-  final bool isSubmitting;
-  final ValueChanged<RoomMode>? onModeChanged;
-  final ValueChanged<bool>? onBuzzerChanged;
-  final VoidCallback? onRetryConnection;
+  Future<void> _handleModeChanged(BuildContext context, RoomMode mode) async {
+    final result = await context.read<SmartRoomProvider>().setMode(mode);
+    if (!context.mounted) return;
+    _showFeedback(context, result);
+  }
+
+  Future<void> _handleBuzzerChanged(BuildContext context, bool active) async {
+    final result = await context.read<SmartRoomProvider>().setBuzzer(active);
+    if (!context.mounted) return;
+    _showFeedback(context, result);
+  }
+
+  void _showFeedback(BuildContext context, ActionResult result) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(result.message),
+          backgroundColor:
+              result.success ? AppTheme.navyPrimary : AppTheme.statusDanger,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+  }
 
   @override
   Widget build(BuildContext context) {
-    final control = state.control ??
-        const ControlData(buzzer: false, mode: RoomMode.automatic);
-    final isManual = control.mode == RoomMode.manual;
-    final canSendCommand =
-        !state.isLoading && state.errorMessage == null && !isSubmitting;
+    return Selector<SmartRoomProvider, ({SmartRoomState state, bool isUpdating})>(
+      selector: (_, p) => (state: p.roomState, isUpdating: p.isUpdatingControl),
+      builder: (context, data, _) {
+        final state = data.state;
+        final isSubmitting = data.isUpdating;
+        final control = state.control ??
+            const ControlData(buzzer: false, mode: RoomMode.automatic);
+        final isManual = control.mode == RoomMode.manual;
+        final canSendCommand =
+            !state.isLoading && state.errorMessage == null && !isSubmitting;
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-      children: [
-        SystemStatusBanner(state: state, onRetry: onRetryConnection),
-        if (state.isMockup ||
-            state.errorMessage != null ||
-            state.isLoading ||
-            !state.isEspOnline)
-          const SizedBox(height: 14),
-        _ModeSelectorCard(
-          currentMode: control.mode,
-          enabled: canSendCommand && onModeChanged != null,
-          isSubmitting: isSubmitting,
-          onSelectMode: (mode) => onModeChanged?.call(mode),
-        ),
-        const SizedBox(height: 16),
-        _BuzzerControlCard(
-          buzzerActive: control.buzzer,
-          isManualMode: isManual,
-          canControl: canSendCommand && isManual && onBuzzerChanged != null,
-          isSubmitting: isSubmitting,
-          onTurnOn: () => onBuzzerChanged?.call(true),
-          onTurnOff: () => onBuzzerChanged?.call(false),
-          onSwitchToManual: canSendCommand && onModeChanged != null
-              ? () => onModeChanged!(RoomMode.manual)
-              : null,
-        ),
-      ],
+        return ListView(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
+          children: [
+            SystemStatusBanner(
+              state: state,
+              onRetry: () =>
+                  context.read<SmartRoomProvider>().retryConnection(),
+            ),
+            if (state.isMockup ||
+                state.errorMessage != null ||
+                state.isLoading ||
+                !state.isEspOnline)
+              const SizedBox(height: 12),
+            _ModeSelectorCard(
+              currentMode: control.mode,
+              enabled: canSendCommand,
+              isSubmitting: isSubmitting,
+              onSelectMode: (mode) => _handleModeChanged(context, mode),
+            ),
+            const SizedBox(height: 14),
+            _BuzzerControlCard(
+              buzzerActive: control.buzzer,
+              isManualMode: isManual,
+              canControl: canSendCommand && isManual,
+              onTurnOn: () => _handleBuzzerChanged(context, true),
+              onTurnOff: () => _handleBuzzerChanged(context, false),
+              onSwitchToManual: canSendCommand
+                  ? () => _handleModeChanged(context, RoomMode.manual)
+                  : null,
+            ),
+          ],
+        );
+      },
     );
   }
 }
@@ -78,7 +102,7 @@ class _ModeSelectorCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(18),
+        padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -86,9 +110,9 @@ class _ModeSelectorCard extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 const Text(
-                  'Mode Operasi Sistem',
+                  'Mode Sistem',
                   style: TextStyle(
-                    fontSize: 16,
+                    fontSize: 15.5,
                     fontWeight: FontWeight.w800,
                     color: AppTheme.navyDark,
                   ),
@@ -102,29 +126,24 @@ class _ModeSelectorCard extends StatelessWidget {
                 ),
               ],
             ),
-            const SizedBox(height: 8),
-            const Text(
-              'Pilih bagaimana sistem menentukan aktivasi buzzer peringatan.',
-              style: TextStyle(fontSize: 12.5, color: AppTheme.textSecondary),
-            ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 12),
             Row(
               children: [
                 Expanded(
                   child: _ModeOptionTile(
                     title: 'Otomatis',
-                    subtitle: 'Berdasarkan ambang batas sensor',
+                    subtitle: 'Ikuti batas sensor',
                     icon: Icons.auto_awesome_rounded,
                     selected: currentMode == RoomMode.automatic,
                     enabled: enabled,
                     onTap: () => onSelectMode(RoomMode.automatic),
                   ),
                 ),
-                const SizedBox(width: 12),
+                const SizedBox(width: 10),
                 Expanded(
                   child: _ModeOptionTile(
                     title: 'Manual',
-                    subtitle: 'Kendali langsung dari aplikasi',
+                    subtitle: 'Kendali langsung',
                     icon: Icons.touch_app_rounded,
                     selected: currentMode == RoomMode.manual,
                     enabled: enabled,
@@ -132,36 +151,6 @@ class _ModeSelectorCard extends StatelessWidget {
                   ),
                 ),
               ],
-            ),
-            const SizedBox(height: 14),
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: AppTheme.background,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Icon(
-                    Icons.info_outline_rounded,
-                    size: 18,
-                    color: AppTheme.navyPrimary,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      currentMode == RoomMode.automatic
-                          ? 'Mode Otomatis aktif: ESP32 menyalakan buzzer jika suhu, kelembapan, atau cahaya melewati batas. Deteksi objek FC-51 dicatat di riwayat.'
-                          : 'Mode Manual aktif: Perintah nyalakan/matikan buzzer dikirim ke Firebase dan dieksekusi langsung oleh ESP32.',
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: AppTheme.textSecondary,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
             ),
             if (isSubmitting) ...[
               const SizedBox(height: 10),
@@ -201,51 +190,49 @@ class _ModeOptionTile extends StatelessWidget {
       duration: const Duration(milliseconds: 180),
       curve: Curves.easeOutCubic,
       child: InkWell(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(14),
         onTap: enabled && !selected ? onTap : null,
         child: AnimatedContainer(
-        duration: const Duration(milliseconds: 220),
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: selected
-              ? AppTheme.navyPrimary
-              : AppTheme.background,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: selected ? AppTheme.cyanAccent : AppTheme.borderSubtle,
-            width: selected ? 1.8 : 1,
+          duration: const Duration(milliseconds: 220),
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: selected ? AppTheme.navyPrimary : AppTheme.background,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: selected ? AppTheme.cyanAccent : AppTheme.borderSubtle,
+              width: selected ? 1.6 : 1,
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(
+                icon,
+                color: selected ? AppTheme.cyanAccent : AppTheme.navyPrimary,
+                size: 22,
+              ),
+              const SizedBox(height: 8),
+              Text(
+                title,
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w800,
+                  color: selected ? Colors.white : AppTheme.textPrimary,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                subtitle,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  color: selected
+                      ? const Color(0xFFCBD5E1)
+                      : AppTheme.textSecondary,
+                ),
+              ),
+            ],
           ),
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(
-              icon,
-              color: selected ? AppTheme.cyanAccent : AppTheme.navyPrimary,
-              size: 24,
-            ),
-            const SizedBox(height: 10),
-            Text(
-              title,
-              style: TextStyle(
-                fontSize: 14.5,
-                fontWeight: FontWeight.w800,
-                color: selected ? Colors.white : AppTheme.textPrimary,
-              ),
-            ),
-            const SizedBox(height: 3),
-            Text(
-              subtitle,
-              style: TextStyle(
-                fontSize: 11.5,
-                color: selected
-                    ? const Color(0xFFCBD5E1)
-                    : AppTheme.textSecondary,
-              ),
-            ),
-          ],
-        ),
-      ),
       ),
     );
   }
@@ -256,7 +243,6 @@ class _BuzzerControlCard extends StatelessWidget {
     required this.buzzerActive,
     required this.isManualMode,
     required this.canControl,
-    required this.isSubmitting,
     required this.onTurnOn,
     required this.onTurnOff,
     this.onSwitchToManual,
@@ -265,7 +251,6 @@ class _BuzzerControlCard extends StatelessWidget {
   final bool buzzerActive;
   final bool isManualMode;
   final bool canControl;
-  final bool isSubmitting;
   final VoidCallback onTurnOn;
   final VoidCallback onTurnOff;
   final VoidCallback? onSwitchToManual;
@@ -274,7 +259,7 @@ class _BuzzerControlCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(18),
+        padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -285,16 +270,15 @@ class _BuzzerControlCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Kontrol Passive Buzzer',
+                      'Passive Buzzer',
                       style: TextStyle(
-                        fontSize: 16,
+                        fontSize: 15.5,
                         fontWeight: FontWeight.w800,
                         color: AppTheme.navyDark,
                       ),
                     ),
-                    SizedBox(height: 2),
                     Text(
-                      'Pin ESP32: ${AppConstants.pinBuzzer}',
+                      AppConstants.pinBuzzer,
                       style: TextStyle(
                         fontSize: 12,
                         color: AppTheme.textSecondary,
@@ -307,111 +291,89 @@ class _BuzzerControlCard extends StatelessWidget {
                   tone: buzzerActive
                       ? IndicatorTone.danger
                       : IndicatorTone.normal,
+                  compact: true,
                 ),
               ],
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: 18),
             Center(
               child: AnimatedScale(
                 scale: buzzerActive ? 1.06 : 1.0,
                 duration: const Duration(milliseconds: 280),
                 curve: Curves.easeOutBack,
                 child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 300),
-                  width: 118,
-                  height: 118,
-                  padding: const EdgeInsets.all(10),
+                  duration: const Duration(milliseconds: 260),
+                  width: 96,
+                  height: 96,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     color: (buzzerActive
                             ? AppTheme.statusDanger
-                            : AppTheme.cyanAccent)
-                        .withValues(alpha: buzzerActive ? 0.1 : 0.06),
-                    boxShadow: buzzerActive
-                        ? [
-                            BoxShadow(
-                              color:
-                                  AppTheme.statusDanger.withValues(alpha: 0.22),
-                              blurRadius: 24,
-                              spreadRadius: 2,
-                            ),
-                          ]
-                        : null,
-                  ),
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 300),
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
+                            : AppTheme.navyPrimary)
+                        .withValues(alpha: 0.1),
+                    border: Border.all(
                       color: (buzzerActive
                               ? AppTheme.statusDanger
-                              : AppTheme.navyPrimary)
-                          .withValues(alpha: 0.12),
-                      border: Border.all(
-                        color: (buzzerActive
-                                ? AppTheme.statusDanger
-                                : AppTheme.cyanAccent)
-                            .withValues(alpha: 0.5),
-                        width: 2,
-                      ),
+                              : AppTheme.cyanAccent)
+                          .withValues(alpha: 0.45),
+                      width: 2,
                     ),
-                    child: AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 240),
-                      transitionBuilder: (child, animation) => ScaleTransition(
-                        scale: animation,
-                        child: FadeTransition(opacity: animation, child: child),
-                      ),
-                      child: Icon(
-                        buzzerActive
-                            ? Icons.volume_up_rounded
-                            : Icons.volume_off_rounded,
-                        key: ValueKey(buzzerActive),
-                        size: 46,
-                        color: buzzerActive
-                            ? AppTheme.statusDanger
-                            : AppTheme.navyPrimary,
-                      ),
+                  ),
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 220),
+                    transitionBuilder: (child, animation) => ScaleTransition(
+                      scale: animation,
+                      child: FadeTransition(opacity: animation, child: child),
+                    ),
+                    child: Icon(
+                      buzzerActive
+                          ? Icons.volume_up_rounded
+                          : Icons.volume_off_rounded,
+                      key: ValueKey(buzzerActive),
+                      size: 40,
+                      color: buzzerActive
+                          ? AppTheme.statusDanger
+                          : AppTheme.navyPrimary,
                     ),
                   ),
                 ),
               ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 10),
             Center(
               child: Text(
-                buzzerActive
-                    ? 'Buzzer Sedang Menyala'
-                    : 'Buzzer Dalam Kondisi Mati',
+                buzzerActive ? 'Buzzer Menyala' : 'Buzzer Mati',
                 style: const TextStyle(
-                  fontSize: 14.5,
+                  fontSize: 14,
                   fontWeight: FontWeight.w700,
                   color: AppTheme.textPrimary,
                 ),
               ),
             ),
-            const SizedBox(height: 18),
+            const SizedBox(height: 16),
             if (!isManualMode)
               Container(
                 width: double.infinity,
-                margin: const EdgeInsets.only(bottom: 14),
-                padding: const EdgeInsets.all(12),
+                margin: const EdgeInsets.only(bottom: 12),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
                 decoration: BoxDecoration(
                   color: AppTheme.cyanLight,
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: AppTheme.cyanAccent.withValues(alpha: 0.4),
-                  ),
                 ),
                 child: Row(
                   children: [
                     const Icon(
                       Icons.lock_outline_rounded,
-                      size: 18,
+                      size: 17,
                       color: AppTheme.navyPrimary,
                     ),
                     const SizedBox(width: 8),
                     const Expanded(
                       child: Text(
-                        'Tombol manual dikunci saat Mode Otomatis untuk mencegah konflik kontrol.',
+                        'Tombol dikunci saat Mode Otomatis.',
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
@@ -442,7 +404,7 @@ class _BuzzerControlCard extends StatelessWidget {
                     label: const Text('Nyalakan'),
                   ),
                 ),
-                const SizedBox(width: 12),
+                const SizedBox(width: 10),
                 Expanded(
                   child: ElevatedButton.icon(
                     onPressed: canControl && buzzerActive ? onTurnOff : null,
@@ -464,4 +426,3 @@ class _BuzzerControlCard extends StatelessWidget {
     );
   }
 }
-

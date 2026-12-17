@@ -1,25 +1,22 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import '../models/sensor_model.dart';
+import '../state/smart_room_provider.dart';
 import '../utils/app_theme.dart';
 import '../utils/constants.dart';
+import '../widgets/app_logo.dart';
 import '../widgets/sensor_card.dart';
 import '../widgets/status_indicator.dart';
 import 'sensor_detail_page.dart';
 
-/// Halaman utama Dashboard Ambajaya SmartRoom.
-/// Mengetuk salah satu kartu sensor membuka [SensorDetailPage] via Navigator
-/// dengan passing object model [DeviceSensorSummary].
+/// Halaman utama Dashboard Ambajaya SmartRoom dengan tata letak ringkas.
 class DashboardPage extends StatelessWidget {
   const DashboardPage({
     super.key,
-    required this.state,
     this.onNavigateTab,
-    this.onRetryConnection,
   });
 
-  final SmartRoomState state;
   final ValueChanged<int>? onNavigateTab;
-  final VoidCallback? onRetryConnection;
 
   void _openSensorDetail(BuildContext context, DeviceSensorSummary summary) {
     Navigator.of(context).push(
@@ -31,89 +28,97 @@ class DashboardPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final sensors = state.sensors;
-    final control = state.control;
-    final settings = state.settings;
+    return Consumer<SmartRoomProvider>(
+      builder: (context, provider, _) {
+        final state = provider.roomState;
+        final sensors = state.sensors;
+        final control = state.control;
+        final settings = state.settings;
 
-    return RefreshIndicator(
-      color: AppTheme.cyanAccent,
-      onRefresh: () async {
-        onRetryConnection?.call();
+        return RefreshIndicator(
+          color: AppTheme.cyanAccent,
+          onRefresh: () => context.read<SmartRoomProvider>().retryConnection(),
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
+            children: [
+              _HeroHeaderCard(state: state),
+              const SizedBox(height: 12),
+              SystemStatusBanner(
+                state: state,
+                onRetry: () =>
+                    context.read<SmartRoomProvider>().retryConnection(),
+              ),
+              if (state.isMockup ||
+                  state.errorMessage != null ||
+                  state.isLoading ||
+                  !state.isEspOnline)
+                const SizedBox(height: 12),
+              _SectionHeader(
+                title: 'Sensor Ruangan',
+                actionLabel: 'Semua',
+                onAction: onNavigateTab != null ? () => onNavigateTab!(1) : null,
+              ),
+              const SizedBox(height: 8),
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final columns = constraints.maxWidth >= 900 ? 4 : 2;
+                  final cards = [
+                    _buildTemperatureCard(context, state, sensors, settings),
+                    _buildHumidityCard(context, state, sensors, settings),
+                    _buildLdrCard(context, state, sensors, settings),
+                    _buildFc51Card(context, state, sensors),
+                  ];
+
+                  final rows = <Widget>[];
+                  for (var i = 0; i < cards.length; i += columns) {
+                    final rowItems = cards.sublist(
+                      i,
+                      (i + columns).clamp(0, cards.length),
+                    );
+                    rows.add(
+                      IntrinsicHeight(
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            for (var j = 0; j < rowItems.length; j++) ...[
+                              if (j > 0) const SizedBox(width: 12),
+                              Expanded(child: rowItems[j]),
+                            ],
+                          ],
+                        ),
+                      ),
+                    );
+                    if (i + columns < cards.length) {
+                      rows.add(const SizedBox(height: 12));
+                    }
+                  }
+
+                  return Column(children: rows);
+                },
+              ),
+              const SizedBox(height: 16),
+              _SectionHeader(
+                title: 'Aktuator & Mode',
+                actionLabel: 'Kontrol',
+                onAction: onNavigateTab != null ? () => onNavigateTab!(2) : null,
+              ),
+              const SizedBox(height: 8),
+              _ActuatorSummaryCard(
+                control: control,
+                onTapControl:
+                    onNavigateTab != null ? () => onNavigateTab!(2) : null,
+              ),
+            ],
+          ),
+        );
       },
-      child: ListView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-        children: [
-          _HeroHeaderCard(state: state),
-          const SizedBox(height: 12),
-          SystemStatusBanner(state: state, onRetry: onRetryConnection),
-          if (state.isMockup ||
-              state.errorMessage != null ||
-              state.isLoading ||
-              !state.isEspOnline)
-            const SizedBox(height: 14),
-          _SectionHeader(
-            title: 'Ringkasan Kondisi Ruangan',
-            actionLabel: 'Detail Sensor',
-            onAction: onNavigateTab != null ? () => onNavigateTab!(1) : null,
-          ),
-          const SizedBox(height: 10),
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final columns = constraints.maxWidth >= 900 ? 4 : 2;
-              final cards = [
-                _buildTemperatureCard(context, sensors, settings),
-                _buildHumidityCard(context, sensors, settings),
-                _buildLdrCard(context, sensors, settings),
-                _buildFc51Card(context, sensors),
-              ];
-
-              final rows = <Widget>[];
-              for (var i = 0; i < cards.length; i += columns) {
-                final rowItems = cards.sublist(
-                  i,
-                  (i + columns).clamp(0, cards.length),
-                );
-                rows.add(
-                  IntrinsicHeight(
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        for (var j = 0; j < rowItems.length; j++) ...[
-                          if (j > 0) const SizedBox(width: 12),
-                          Expanded(child: rowItems[j]),
-                        ],
-                      ],
-                    ),
-                  ),
-                );
-                if (i + columns < cards.length) {
-                  rows.add(const SizedBox(height: 12));
-                }
-              }
-
-              return Column(children: rows);
-            },
-          ),
-          const SizedBox(height: 16),
-          _SectionHeader(
-            title: 'Status Aktuator & Sistem',
-            actionLabel: 'Buka Kontrol',
-            onAction: onNavigateTab != null ? () => onNavigateTab!(2) : null,
-          ),
-          const SizedBox(height: 10),
-          _ActuatorSummaryCard(
-            control: control,
-            lastUpdate: state.effectiveLastUpdate,
-            onTapControl: onNavigateTab != null ? () => onNavigateTab!(2) : null,
-          ),
-        ],
-      ),
     );
   }
 
   Widget _buildTemperatureCard(
     BuildContext context,
+    SmartRoomState state,
     SensorData? sensors,
     RoomSettings settings,
   ) {
@@ -123,19 +128,19 @@ class DashboardPage extends StatelessWidget {
 
     return SensorCard(
       title: 'Suhu Ruangan',
-      subtitle: 'DHT11 • ${AppConstants.pinDht11}',
+      subtitle: 'DHT11',
       valueText: hasValue ? temp.toStringAsFixed(1) : '--',
       unit: '°C',
       icon: Icons.thermostat_rounded,
       accentColor: isAlert ? AppTheme.statusDanger : AppTheme.cyanAccent,
       statusLabel: !hasValue
-          ? 'Belum Ada Data'
+          ? 'Kosong'
           : (isAlert ? 'Melewati Batas' : 'Normal'),
       statusTone: !hasValue
           ? IndicatorTone.offline
           : (isAlert ? IndicatorTone.danger : IndicatorTone.normal),
       footer: Text(
-        'Batas: ${settings.temperatureLimit.toStringAsFixed(1)} °C',
+        'Batas ${settings.temperatureLimit.toStringAsFixed(1)} °C',
         style: const TextStyle(fontSize: 11.5, color: AppTheme.textSecondary),
       ),
       onTap: () => _openSensorDetail(
@@ -147,6 +152,7 @@ class DashboardPage extends StatelessWidget {
 
   Widget _buildHumidityCard(
     BuildContext context,
+    SmartRoomState state,
     SensorData? sensors,
     RoomSettings settings,
   ) {
@@ -156,19 +162,19 @@ class DashboardPage extends StatelessWidget {
 
     return SensorCard(
       title: 'Kelembapan',
-      subtitle: 'DHT11 • ${AppConstants.pinDht11}',
+      subtitle: 'DHT11',
       valueText: hasValue ? hum.toStringAsFixed(1) : '--',
       unit: '%',
       icon: Icons.water_drop_rounded,
       accentColor: isAlert ? AppTheme.statusWarning : const Color(0xFF0284C7),
       statusLabel: !hasValue
-          ? 'Belum Ada Data'
+          ? 'Kosong'
           : (isAlert ? 'Melewati Batas' : 'Normal'),
       statusTone: !hasValue
           ? IndicatorTone.offline
           : (isAlert ? IndicatorTone.warning : IndicatorTone.normal),
       footer: Text(
-        'Batas: ${settings.humidityLimit.toStringAsFixed(1)} %',
+        'Batas ${settings.humidityLimit.toStringAsFixed(1)} %',
         style: const TextStyle(fontSize: 11.5, color: AppTheme.textSecondary),
       ),
       onTap: () => _openSensorDetail(
@@ -180,6 +186,7 @@ class DashboardPage extends StatelessWidget {
 
   Widget _buildLdrCard(
     BuildContext context,
+    SmartRoomState state,
     SensorData? sensors,
     RoomSettings settings,
   ) {
@@ -189,22 +196,22 @@ class DashboardPage extends StatelessWidget {
     final isDim = condition == LightCondition.dim;
 
     return SensorCard(
-      title: 'Cahaya (LDR)',
-      subtitle: 'ADC Mentah • ${AppConstants.pinLdr}',
+      title: 'Cahaya',
+      subtitle: 'LDR',
       valueText: ldr != null ? '$ldr' : '--',
       unit: 'ADC',
       icon: Icons.light_mode_rounded,
       accentColor: isDark
           ? AppTheme.statusWarning
           : (isDim ? const Color(0xFF0EA5E9) : AppTheme.statusNormal),
-      statusLabel: condition?.label ?? 'Belum Ada Data',
+      statusLabel: condition?.label ?? 'Kosong',
       statusTone: condition == null
           ? IndicatorTone.offline
           : (isDark
               ? IndicatorTone.warning
               : (isDim ? IndicatorTone.info : IndicatorTone.normal)),
       footer: Text(
-        'Batas gelap: < ${settings.ldrLimit}',
+        'Gelap < ${settings.ldrLimit}',
         style: const TextStyle(fontSize: 11.5, color: AppTheme.textSecondary),
       ),
       onTap: () => _openSensorDetail(
@@ -214,13 +221,17 @@ class DashboardPage extends StatelessWidget {
     );
   }
 
-  Widget _buildFc51Card(BuildContext context, SensorData? sensors) {
+  Widget _buildFc51Card(
+    BuildContext context,
+    SmartRoomState state,
+    SensorData? sensors,
+  ) {
     final detected = sensors?.irDetected;
     final hasValue = detected != null;
 
     return SensorCard(
-      title: 'Deteksi Objek',
-      subtitle: 'FC-51 IR • ${AppConstants.pinFc51}',
+      title: 'Objek IR',
+      subtitle: 'FC-51',
       valueText: !hasValue ? '--' : (detected ? 'Ada' : 'Kosong'),
       icon: detected == true
           ? Icons.motion_photos_on_rounded
@@ -228,13 +239,13 @@ class DashboardPage extends StatelessWidget {
       accentColor:
           detected == true ? AppTheme.statusWarning : AppTheme.navyPrimary,
       statusLabel: !hasValue
-          ? 'Belum Ada Data'
-          : (detected ? 'Objek Terdeteksi' : 'Tidak Terdeteksi'),
+          ? 'Kosong'
+          : (detected ? 'Terdeteksi' : 'Aman'),
       statusTone: !hasValue
           ? IndicatorTone.offline
           : (detected ? IndicatorTone.warning : IndicatorTone.normal),
       footer: const Text(
-        'Ketuk untuk detail',
+        'Ketuk detail',
         style: TextStyle(fontSize: 11.5, color: AppTheme.textSecondary),
       ),
       onTap: () => _openSensorDetail(
@@ -252,188 +263,89 @@ class _HeroHeaderCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final espOnline = state.isEspOnline;
     final espTone = state.espStatus == EspConnectionStatus.online
         ? IndicatorTone.normal
         : (state.espStatus == EspConnectionStatus.waiting
             ? IndicatorTone.warning
             : IndicatorTone.danger);
-    final mode = state.control?.mode ?? RoomMode.automatic;
-    final buzzerOn = state.control?.buzzer ?? false;
-    final hasAlert = state.hasAnySensorAlert;
 
     return Container(
-      clipBehavior: Clip.antiAlias,
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         gradient: const LinearGradient(
-          colors: [
-            AppTheme.navyDark,
-            AppTheme.navyPrimary,
-            AppTheme.navySurface,
-          ],
+          colors: [AppTheme.navyDark, AppTheme.navyPrimary],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(
-          color: AppTheme.cyanAccent.withValues(alpha: 0.25),
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: AppTheme.navyDark.withValues(alpha: 0.24),
-            blurRadius: 22,
-            offset: const Offset(0, 10),
-          ),
-        ],
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: AppTheme.softCardShadow,
       ),
-      child: Stack(
+      child: Column(
         children: [
-          Positioned(
-            right: -28,
-            top: -28,
-            child: Container(
-              width: 120,
-              height: 120,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: AppTheme.cyanAccent.withValues(alpha: 0.12),
+          Row(
+            children: [
+              const AppLogo(size: 46, borderRadius: 13),
+              const SizedBox(width: 12),
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      AppConstants.appName,
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 16.5,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    SizedBox(height: 2),
+                    Text(
+                      'ESP32 • Firebase RTDB',
+                      style: TextStyle(
+                        color: Color(0xFFBAE6FD),
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
-          ),
-          Positioned(
-            left: -20,
-            bottom: -36,
-            child: Container(
-              width: 96,
-              height: 96,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: AppTheme.cyanBright.withValues(alpha: 0.07),
+              StatusIndicator(
+                label: 'ESP32 ${state.espStatus.label}',
+                tone: espTone,
+                compact: true,
               ),
-            ),
+            ],
           ),
-          Padding(
-            padding: const EdgeInsets.all(18),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.08),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Row(
               children: [
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: AppTheme.cyanAccent.withValues(alpha: 0.18),
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(
-                          color: AppTheme.cyanAccent.withValues(alpha: 0.3),
-                        ),
-                      ),
-                      child: const Icon(
-                        Icons.home_max_rounded,
-                        color: AppTheme.cyanBright,
-                        size: 25,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    const Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            AppConstants.appName,
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 17.5,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: -0.2,
-                            ),
-                          ),
-                          SizedBox(height: 2),
-                          Text(
-                            'ESP32 DevKit V1 • Firebase RTDB',
-                            style: TextStyle(
-                              color: Color(0xFFBAE6FD),
-                              fontSize: 12,
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    StatusIndicator(
-                      label: 'ESP32 ${state.espStatus.label}',
-                      tone: espTone,
-                      compact: true,
-                    ),
-                  ],
+                const Icon(
+                  Icons.schedule_rounded,
+                  color: Color(0xFF7DD3FC),
+                  size: 16,
                 ),
-                const SizedBox(height: 14),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    _HeroMiniPill(
-                      icon: Icons.auto_mode_rounded,
-                      label: 'Mode ${mode.label}',
-                    ),
-                    _HeroMiniPill(
-                      icon: buzzerOn
-                          ? Icons.notifications_active_rounded
-                          : Icons.notifications_none_rounded,
-                      label: buzzerOn ? 'Buzzer Aktif' : 'Buzzer Siaga',
-                      highlight: buzzerOn,
-                    ),
-                    _HeroMiniPill(
-                      icon: hasAlert
-                          ? Icons.warning_amber_rounded
-                          : Icons.verified_user_outlined,
-                      label: hasAlert ? 'Ada Peringatan' : 'Ruangan Aman',
-                      highlight: hasAlert,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 14),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 10,
-                  ),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.08),
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.12),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    formatDateTime(state.effectiveLastUpdate),
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 12,
                     ),
                   ),
-                  child: Row(
-                    children: [
-                      Icon(
-                        espOnline
-                            ? Icons.schedule_rounded
-                            : Icons.sync_problem_rounded,
-                        color: const Color(0xFF7DD3FC),
-                        size: 18,
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          'Pembaruan: ${formatDateTime(state.effectiveLastUpdate)}',
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      ),
-                      Text(
-                        formatRelativeTime(state.effectiveLastUpdate),
-                        style: const TextStyle(
-                          color: Color(0xFF7DD3FC),
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ],
+                ),
+                Text(
+                  formatRelativeTime(state.effectiveLastUpdate),
+                  style: const TextStyle(
+                    color: Color(0xFF7DD3FC),
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
               ],
@@ -445,64 +357,13 @@ class _HeroHeaderCard extends StatelessWidget {
   }
 }
 
-class _HeroMiniPill extends StatelessWidget {
-  const _HeroMiniPill({
-    required this.icon,
-    required this.label,
-    this.highlight = false,
-  });
-
-  final IconData icon;
-  final String label;
-  final bool highlight;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: highlight
-            ? AppTheme.statusWarning.withValues(alpha: 0.22)
-            : Colors.white.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(
-          color: highlight
-              ? AppTheme.statusWarning.withValues(alpha: 0.5)
-              : Colors.white.withValues(alpha: 0.14),
-        ),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            icon,
-            size: 13.5,
-            color: highlight ? const Color(0xFFFDE68A) : AppTheme.cyanBright,
-          ),
-          const SizedBox(width: 5),
-          Text(
-            label,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 11.5,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class _ActuatorSummaryCard extends StatelessWidget {
   const _ActuatorSummaryCard({
     required this.control,
-    required this.lastUpdate,
     this.onTapControl,
   });
 
   final ControlData? control;
-  final DateTime? lastUpdate;
   final VoidCallback? onTapControl;
 
   @override
@@ -513,111 +374,69 @@ class _ActuatorSummaryCard extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         color: AppTheme.cardBackground,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(18),
         border: Border.all(color: AppTheme.borderSubtle),
         boxShadow: AppTheme.softCardShadow,
       ),
       child: Material(
         color: Colors.transparent,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(18),
         child: InkWell(
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(18),
           onTap: onTapControl,
           child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
+            padding: const EdgeInsets.all(14),
+            child: Row(
               children: [
-                Row(
-                  children: [
-                    AnimatedContainer(
-                      duration: const Duration(milliseconds: 250),
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: (buzzerOn
-                                ? AppTheme.statusDanger
-                                : AppTheme.navyPrimary)
-                            .withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      child: Icon(
-                        buzzerOn
-                            ? Icons.notifications_active_rounded
-                            : Icons.notifications_off_outlined,
-                        color: buzzerOn
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: (buzzerOn
                             ? AppTheme.statusDanger
-                            : AppTheme.navyPrimary,
-                        size: 26,
-                      ),
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'Status Buzzer (${AppConstants.pinBuzzer})',
-                            style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w700,
-                              color: AppTheme.textPrimary,
-                            ),
-                          ),
-                          const SizedBox(height: 3),
-                          Text(
-                            buzzerOn
-                                ? 'Peringatan aktif berbunyi di ESP32'
-                                : 'Buzzer dalam kondisi nonaktif / siaga',
-                            style: const TextStyle(
-                              fontSize: 12.5,
-                              color: AppTheme.textSecondary,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    StatusIndicator(
-                      label: buzzerOn ? 'Aktif' : 'Nonaktif',
-                      tone: buzzerOn
-                          ? IndicatorTone.danger
-                          : IndicatorTone.normal,
-                      compact: true,
-                    ),
-                  ],
+                            : AppTheme.navyPrimary)
+                        .withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Icon(
+                    buzzerOn
+                        ? Icons.notifications_active_rounded
+                        : Icons.notifications_off_outlined,
+                    color: buzzerOn
+                        ? AppTheme.statusDanger
+                        : AppTheme.navyPrimary,
+                    size: 22,
+                  ),
                 ),
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 12),
-                  child: Divider(height: 1, color: AppTheme.borderSubtle),
-                ),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Row(
-                      children: [
-                        const Icon(
-                          Icons.auto_mode_rounded,
-                          size: 18,
-                          color: AppTheme.cyanAccent,
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        buzzerOn ? 'Buzzer Aktif' : 'Buzzer Siaga',
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                          color: AppTheme.textPrimary,
                         ),
-                        const SizedBox(width: 8),
-                        Text(
-                          'Mode Sistem: ${mode.label}',
-                          style: const TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
-                            color: AppTheme.textPrimary,
-                          ),
-                        ),
-                      ],
-                    ),
-                    Text(
-                      lastUpdate != null ? 'Sinkron' : 'Menunggu',
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: AppTheme.cyanAccent,
                       ),
-                    ),
-                  ],
+                      const SizedBox(height: 2),
+                      Text(
+                        'Mode ${mode.label}',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: AppTheme.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                StatusIndicator(
+                  label: buzzerOn ? 'Aktif' : 'Nonaktif',
+                  tone: buzzerOn
+                      ? IndicatorTone.danger
+                      : IndicatorTone.normal,
+                  compact: true,
                 ),
               ],
             ),
@@ -647,7 +466,7 @@ class _SectionHeader extends StatelessWidget {
         Text(
           title,
           style: const TextStyle(
-            fontSize: 15.5,
+            fontSize: 15,
             fontWeight: FontWeight.w800,
             color: AppTheme.navyDark,
           ),

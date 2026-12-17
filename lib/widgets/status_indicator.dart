@@ -219,7 +219,7 @@ class SystemStatusBanner extends StatelessWidget {
             SizedBox(width: 12),
             Expanded(
               child: Text(
-                'Memuat data real-time dari Firebase Realtime Database...',
+                'Memuat data Firebase...',
                 style: TextStyle(
                   fontSize: 12.5,
                   fontWeight: FontWeight.w600,
@@ -255,8 +255,8 @@ class SystemStatusBanner extends StatelessWidget {
             Expanded(
               child: Text(
                 isWaiting
-                    ? 'ESP32 belum mengirim data sensor ke Firebase (last_update masih kosong/0).'
-                    : 'ESP32 Offline: Tidak ada pembaruan sensor baru melebihi batas waktu.',
+                    ? 'Menunggu data awal dari ESP32.'
+                    : 'ESP32 Offline: Tidak ada pembaruan baru.',
                 style: const TextStyle(
                   fontSize: 12.5,
                   fontWeight: FontWeight.w600,
