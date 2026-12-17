@@ -1,0 +1,30 @@
+{
+  "project_info": {
+    "project_number": "223383448053",
+    "firebase_url": "https://smartroom-4d050-default-rtdb.asia-southeast1.firebasedatabase.app",
+    "project_id": "smartroom-4d050",
+    "storage_bucket": "smartroom-4d050.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:223383448053:android:1a8c8b804c30622176d8bc",
+        "android_client_info": {
+          "package_name": "com.smartroom.iot.smart_room_monitoring"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBE21crRSWTlRCWxUEtG8AnbUIPKiNIQqA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
