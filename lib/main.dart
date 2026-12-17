@@ -1,5 +1,7 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
+
 import 'models/sensor_model.dart';
 import 'screens/control_screen.dart';
 import 'screens/dashboard_screen.dart';
@@ -18,11 +20,7 @@ void main() {
 }
 
 class SmartRoomApp extends StatelessWidget {
-  const SmartRoomApp({
-    super.key,
-    this.dataService,
-    this.historyService,
-  });
+  const SmartRoomApp({super.key, this.dataService, this.historyService});
 
   final RoomDataService? dataService;
   final RoomHistoryService? historyService;
@@ -44,11 +42,7 @@ class SmartRoomApp extends StatelessWidget {
 /// Shell utama aplikasi dengan Bottom Navigation Bar.
 /// Mengelola siklus hidup layanan Firebase Realtime Database dan Riwayat Aktivitas.
 class SmartRoomHomePage extends StatefulWidget {
-  const SmartRoomHomePage({
-    super.key,
-    this.dataService,
-    this.historyService,
-  });
+  const SmartRoomHomePage({super.key, this.dataService, this.historyService});
 
   final RoomDataService? dataService;
   final RoomHistoryService? historyService;
@@ -77,7 +71,7 @@ class _SmartRoomHomePageState extends State<SmartRoomHomePage> {
   static const List<String> _titles = [
     AppConstants.appName,
     'Monitoring Sensor',
-    'Kontrol & Mode',
+    'Kontrol Ruangan',
     'Riwayat Aktivitas',
     'Pengaturan Batas',
   ];
@@ -86,9 +80,11 @@ class _SmartRoomHomePageState extends State<SmartRoomHomePage> {
   void initState() {
     super.initState();
     _ownsServices = widget.dataService == null;
-    _dataService = widget.dataService ??
+    _dataService =
+        widget.dataService ??
         FirebaseService(databaseUrlOverride: AppConstants.firebaseDatabaseUrl);
-    _historyService = widget.historyService ??
+    _historyService =
+        widget.historyService ??
         HistoryService(databaseUrlOverride: AppConstants.firebaseDatabaseUrl);
 
     _roomState = _dataService.currentState;
@@ -100,7 +96,8 @@ class _SmartRoomHomePageState extends State<SmartRoomHomePage> {
   Future<void> _initServices() async {
     _stateSubscription = _dataService.stateStream.listen((state) {
       if (!mounted) return;
-      final shouldCheckHistory = state.sensors != _roomState.sensors ||
+      final shouldCheckHistory =
+          state.sensors != _roomState.sensors ||
           state.control != _roomState.control ||
           state.settings != _roomState.settings;
       setState(() => _roomState = state);
@@ -206,8 +203,9 @@ class _SmartRoomHomePageState extends State<SmartRoomHomePage> {
       ..showSnackBar(
         SnackBar(
           content: Text(message),
-          backgroundColor:
-              isError ? AppTheme.statusDanger : AppTheme.navyPrimary,
+          backgroundColor: isError
+              ? AppTheme.statusDanger
+              : AppTheme.navyPrimary,
           behavior: SnackBarBehavior.floating,
         ),
       );
@@ -278,7 +276,6 @@ class _SmartRoomHomePageState extends State<SmartRoomHomePage> {
 
   @override
   Widget build(BuildContext context) {
-
     return Scaffold(
       appBar: AppBar(
         titleSpacing: 16,
@@ -313,10 +310,7 @@ class _SmartRoomHomePageState extends State<SmartRoomHomePage> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(
-                    _titles[_currentIndex],
-                    overflow: TextOverflow.ellipsis,
-                  ),
+                  Text(_titles[_currentIndex], overflow: TextOverflow.ellipsis),
                   if (_currentIndex == 0)
                     const Text(
                       AppConstants.appSubtitle,
@@ -343,16 +337,18 @@ class _SmartRoomHomePageState extends State<SmartRoomHomePage> {
                   vertical: 6,
                 ),
                 decoration: BoxDecoration(
-                  color: (_roomState.isFirebaseConnected
-                          ? AppTheme.statusNormal
-                          : AppTheme.statusWarning)
-                      .withValues(alpha: 0.16),
+                  color:
+                      (_roomState.isFirebaseConnected
+                              ? AppTheme.statusNormal
+                              : AppTheme.statusWarning)
+                          .withValues(alpha: 0.16),
                   borderRadius: BorderRadius.circular(999),
                   border: Border.all(
-                    color: (_roomState.isFirebaseConnected
-                            ? AppTheme.statusNormal
-                            : AppTheme.statusWarning)
-                        .withValues(alpha: 0.45),
+                    color:
+                        (_roomState.isFirebaseConnected
+                                ? AppTheme.statusNormal
+                                : AppTheme.statusWarning)
+                            .withValues(alpha: 0.45),
                   ),
                 ),
                 child: Row(

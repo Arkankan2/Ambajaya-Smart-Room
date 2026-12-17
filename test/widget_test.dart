@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:smart_room_monitoring/main.dart';
@@ -37,9 +38,10 @@ class FakeRoomDataService implements RoomDataService {
   @override
   Future<void> setMode(RoomMode mode) async {
     lastModeSet = mode;
-    final nextControl = (_state.control ??
-            const ControlData(buzzer: false, mode: RoomMode.automatic))
-        .copyWith(mode: mode);
+    final nextControl =
+        (_state.control ??
+                const ControlData(buzzer: false, mode: RoomMode.automatic))
+            .copyWith(mode: mode);
     emit(
       SmartRoomState(
         sensors: _state.sensors,
@@ -56,9 +58,10 @@ class FakeRoomDataService implements RoomDataService {
   @override
   Future<void> setBuzzer(bool active) async {
     lastBuzzerSet = active;
-    final nextControl = (_state.control ??
-            const ControlData(buzzer: false, mode: RoomMode.manual))
-        .copyWith(buzzer: active);
+    final nextControl =
+        (_state.control ??
+                const ControlData(buzzer: false, mode: RoomMode.manual))
+            .copyWith(buzzer: active);
     emit(
       SmartRoomState(
         sensors: _state.sensors,
@@ -188,95 +191,97 @@ void main() {
   });
 
   group('SmartRoomApp UI & interaction flows', () {
-    testWidgets('Displays ESP32 offline banner even when Firebase is connected',
-        (WidgetTester tester) async {
-      final dataService = FakeRoomDataService(
-        SmartRoomState(
-          sensors: const SensorData(
-            temperature: 29.0,
-            humidity: 65.0,
-            irDetected: false,
-            ldrValue: 1800,
-            lastUpdate: 1700000000,
+    testWidgets(
+      'Displays ESP32 offline banner even when Firebase is connected',
+      (WidgetTester tester) async {
+        final dataService = FakeRoomDataService(
+          SmartRoomState(
+            sensors: const SensorData(
+              temperature: 29.0,
+              humidity: 65.0,
+              irDetected: false,
+              ldrValue: 1800,
+              lastUpdate: 1700000000,
+            ),
+            control: const ControlData(buzzer: false, mode: RoomMode.automatic),
+            settings: const RoomSettings.defaults(),
+            espStatus: EspConnectionStatus.offline,
+            isLoading: false,
+            isFirebaseConnected: true,
           ),
-          control: const ControlData(
-            buzzer: false,
-            mode: RoomMode.automatic,
+        );
+        final historyService = FakeRoomHistoryService(const []);
+
+        await tester.pumpWidget(
+          SmartRoomApp(
+            dataService: dataService,
+            historyService: historyService,
           ),
-          settings: const RoomSettings.defaults(),
-          espStatus: EspConnectionStatus.offline,
-          isLoading: false,
-          isFirebaseConnected: true,
-        ),
-      );
-      final historyService = FakeRoomHistoryService(const []);
+        );
+        await tester.pumpAndSettle();
 
-      await tester.pumpWidget(
-        SmartRoomApp(
-          dataService: dataService,
-          historyService: historyService,
-        ),
-      );
-      await tester.pumpAndSettle();
+        expect(find.text('Ambajaya SmartRoom'), findsWidgets);
+        expect(find.text('ESP32 Offline'), findsOneWidget);
+        expect(find.textContaining('ESP32 Offline:'), findsOneWidget);
+        expect(find.text('29.0'), findsOneWidget);
+        expect(find.text('65.0'), findsOneWidget);
+      },
+    );
 
-      expect(find.text('Ambajaya SmartRoom'), findsWidgets);
-      expect(find.text('ESP32 Offline'), findsOneWidget);
-      expect(find.textContaining('ESP32 Offline:'), findsOneWidget);
-      expect(find.text('29.0'), findsOneWidget);
-      expect(find.text('65.0'), findsOneWidget);
-    });
-
-    testWidgets('Prevents manual buzzer control in Automatic mode and allows in Manual mode',
-        (WidgetTester tester) async {
-      final now = DateTime.now();
-      final dataService = FakeRoomDataService(
-        SmartRoomState(
-          sensors: SensorData(
-            temperature: 28.5,
-            humidity: 60.0,
-            irDetected: false,
-            ldrValue: 2600,
-            lastUpdate: now.millisecondsSinceEpoch,
+    testWidgets(
+      'Prevents manual buzzer control in Automatic mode and allows in Manual mode',
+      (WidgetTester tester) async {
+        final now = DateTime.now();
+        final dataService = FakeRoomDataService(
+          SmartRoomState(
+            sensors: SensorData(
+              temperature: 28.5,
+              humidity: 60.0,
+              irDetected: false,
+              ldrValue: 2600,
+              lastUpdate: now.millisecondsSinceEpoch,
+            ),
+            control: const ControlData(buzzer: false, mode: RoomMode.automatic),
+            settings: const RoomSettings.defaults(),
+            espStatus: EspConnectionStatus.online,
+            lastObservedUpdateAt: now,
+            isLoading: false,
+            isFirebaseConnected: true,
           ),
-          control: const ControlData(
-            buzzer: false,
-            mode: RoomMode.automatic,
+        );
+        final historyService = FakeRoomHistoryService(const []);
+
+        await tester.pumpWidget(
+          SmartRoomApp(
+            dataService: dataService,
+            historyService: historyService,
           ),
-          settings: const RoomSettings.defaults(),
-          espStatus: EspConnectionStatus.online,
-          lastObservedUpdateAt: now,
-          isLoading: false,
-          isFirebaseConnected: true,
-        ),
-      );
-      final historyService = FakeRoomHistoryService(const []);
+        );
+        await tester.pumpAndSettle();
 
-      await tester.pumpWidget(
-        SmartRoomApp(
-          dataService: dataService,
-          historyService: historyService,
-        ),
-      );
-      await tester.pumpAndSettle();
+        await tester.tap(find.text('Kontrol'));
+        await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Kontrol'));
-      await tester.pumpAndSettle();
+        expect(
+          find.textContaining('dikunci saat Mode Otomatis'),
+          findsOneWidget,
+        );
 
-      expect(find.textContaining('dikunci saat Mode Otomatis'), findsOneWidget);
+        await tester.tap(find.text('Manual'));
+        await tester.pumpAndSettle();
+        expect(dataService.lastModeSet, RoomMode.manual);
 
-      await tester.tap(find.text('Manual'));
-      await tester.pumpAndSettle();
-      expect(dataService.lastModeSet, RoomMode.manual);
+        await tester.ensureVisible(find.text('Nyalakan'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Nyalakan'));
+        await tester.pumpAndSettle();
+        expect(dataService.lastBuzzerSet, isTrue);
+      },
+    );
 
-      await tester.ensureVisible(find.text('Nyalakan'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Nyalakan'));
-      await tester.pumpAndSettle();
-      expect(dataService.lastBuzzerSet, isTrue);
-    });
-
-    testWidgets('Navigates to History and Settings tabs and saves thresholds',
-        (WidgetTester tester) async {
+    testWidgets('Navigates to History and Settings tabs and saves thresholds', (
+      WidgetTester tester,
+    ) async {
       final now = DateTime.now();
       final dataService = FakeRoomDataService(
         SmartRoomState(
@@ -287,10 +292,7 @@ void main() {
             ldrValue: 1700,
             lastUpdate: now.millisecondsSinceEpoch,
           ),
-          control: const ControlData(
-            buzzer: false,
-            mode: RoomMode.automatic,
-          ),
+          control: const ControlData(buzzer: false, mode: RoomMode.automatic),
           settings: const RoomSettings.defaults(),
           espStatus: EspConnectionStatus.online,
           lastObservedUpdateAt: now,
@@ -310,10 +312,7 @@ void main() {
       ]);
 
       await tester.pumpWidget(
-        SmartRoomApp(
-          dataService: dataService,
-          historyService: historyService,
-        ),
+        SmartRoomApp(dataService: dataService, historyService: historyService),
       );
       await tester.pumpAndSettle();
 
