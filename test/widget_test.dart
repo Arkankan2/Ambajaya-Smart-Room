@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:smart_room_monitoring/main.dart';
 import 'package:smart_room_monitoring/models/sensor_model.dart';
 import 'package:smart_room_monitoring/models/weather_model.dart';
@@ -14,6 +15,9 @@ import 'package:smart_room_monitoring/services/history_service.dart';
 import 'package:smart_room_monitoring/services/weather_api_service.dart';
 import 'package:smart_room_monitoring/state/auth_provider.dart';
 import 'package:smart_room_monitoring/state/smart_room_provider.dart';
+import 'package:smart_room_monitoring/storage/local_database_helper.dart';
+import 'package:smart_room_monitoring/storage/preferences_service.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 class FakeRoomDataService implements RoomDataService {
   FakeRoomDataService(this._state);
@@ -214,6 +218,96 @@ class FakeWeatherService implements OutdoorWeatherService {
   void dispose() {}
 }
 
+class FakePreferencesStore implements PreferencesStore {
+  FakePreferencesStore([UserPreferencesData? initial])
+      : data = initial ?? const UserPreferencesData();
+
+  UserPreferencesData data;
+
+  @override
+  Future<UserPreferencesData> load() async => data;
+
+  @override
+  Future<void> setAlertsEnabled(bool enabled) async {
+    data = data.copyWith(alertsEnabled: enabled);
+  }
+
+  @override
+  Future<void> setTemperatureUnit(TemperatureUnit unit) async {
+    data = data.copyWith(temperatureUnit: unit);
+  }
+
+  @override
+  Future<void> setWeatherCity(String city) async {
+    data = data.copyWith(weatherCity: city);
+  }
+}
+
+class FakeLocalDatabaseStore implements LocalDatabaseStore {
+  CachedRoomSnapshot? cachedSnapshot;
+  final Map<String, HistoryEntry> _events = {};
+
+  @override
+  Future<void> initialize() async {}
+
+  @override
+  Future<void> upsertSensorCache(CachedRoomSnapshot snapshot) async {
+    cachedSnapshot = snapshot;
+  }
+
+  @override
+  Future<CachedRoomSnapshot?> getSensorCache({String id = 'latest'}) async =>
+      cachedSnapshot;
+
+  @override
+  Future<void> deleteSensorCache({String id = 'latest'}) async {
+    cachedSnapshot = null;
+  }
+
+  @override
+  Future<void> insertOfflineEvent(
+    HistoryEntry entry, {
+    String uid = 'local',
+  }) async {
+    _events[entry.id] = entry;
+  }
+
+  @override
+  Future<List<HistoryEntry>> getOfflineEvents({int limit = 100}) async {
+    final list = _events.values.toList()
+      ..sort((a, b) => b.timestampMs.compareTo(a.timestampMs));
+    return list.take(limit).toList();
+  }
+
+  @override
+  Future<List<HistoryEntry>> getPendingSyncEvents() async {
+    final list = _events.values.where((e) => !e.isSynced).toList()
+      ..sort((a, b) => a.timestampMs.compareTo(b.timestampMs));
+    return list;
+  }
+
+  @override
+  Future<void> markEventSynced(String id) async {
+    final existing = _events[id];
+    if (existing != null) {
+      _events[id] = existing.copyWith(isSynced: true);
+    }
+  }
+
+  @override
+  Future<void> deleteOfflineEvent(String id) async {
+    _events.remove(id);
+  }
+
+  @override
+  Future<void> clearOfflineEvents() async {
+    _events.clear();
+  }
+
+  @override
+  Future<void> close() async {}
+}
+
 void main() {
   group('Model parsing & light classification', () {
     test('SensorData.fromMap parses valid and null values safely', () {
@@ -302,6 +396,8 @@ void main() {
       final provider = SmartRoomProvider(
         dataService: dataService,
         historyService: historyService,
+        localDb: FakeLocalDatabaseStore(),
+        preferencesStore: FakePreferencesStore(),
       );
       await provider.initialize();
 
@@ -321,6 +417,176 @@ void main() {
       provider.dispose();
       await dataService.dispose();
       await historyService.dispose();
+    });
+
+    test('SmartRoomProvider loads offline SQLite cache and syncs pending edits when online',
+        () async {
+      final now = DateTime.now();
+      final fakeDb = FakeLocalDatabaseStore();
+      await fakeDb.upsertSensorCache(
+        CachedRoomSnapshot(
+          temperature: 27.5,
+          humidity: 61.0,
+          irDetected: false,
+          ldrValue: 1650,
+          buzzer: false,
+          mode: RoomMode.automatic,
+          settings: const RoomSettings.defaults(),
+          updatedAtMs: now.millisecondsSinceEpoch,
+        ),
+      );
+
+      final dataService = FakeRoomDataService(
+        const SmartRoomState(
+          sensors: null,
+          control: null,
+          settings: RoomSettings.defaults(),
+          espStatus: EspConnectionStatus.waiting,
+          isLoading: false,
+          isFirebaseConnected: false,
+        ),
+      );
+      final historyService = FakeRoomHistoryService(const []);
+      final provider = SmartRoomProvider(
+        dataService: dataService,
+        historyService: historyService,
+        localDb: fakeDb,
+        preferencesStore: FakePreferencesStore(),
+      );
+      await provider.initialize();
+
+      // Saat offline, cache SQLite tetap tampil
+      expect(provider.roomState.sensors?.temperature, 27.5);
+      expect(provider.roomState.isCachedOffline, isTrue);
+
+      // Perubahan pengaturan saat offline disimpan sebagai draf di SQLite
+      final offlineRes = await provider.updateLdrLimit(2100);
+      expect(offlineRes.success, isTrue);
+      expect(provider.pendingSyncCount, 1);
+
+      // Saat online kembali, data otomatis tersinkron ke cloud service
+      dataService.emit(
+        SmartRoomState(
+          sensors: SensorData(
+            temperature: 28.0,
+            humidity: 62.0,
+            irDetected: false,
+            ldrValue: 2200,
+            lastUpdate: now.millisecondsSinceEpoch,
+          ),
+          control: const ControlData(buzzer: false, mode: RoomMode.automatic),
+          settings: const RoomSettings.defaults(),
+          espStatus: EspConnectionStatus.online,
+          lastObservedUpdateAt: now,
+          isLoading: false,
+          isFirebaseConnected: true,
+        ),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+
+      expect(dataService.lastSavedSettings?.ldrLimit, 2100);
+      expect(provider.pendingSyncCount, 0);
+
+      provider.dispose();
+      await dataService.dispose();
+      await historyService.dispose();
+    });
+  });
+
+  group('Local Storage (shared_preferences & SQLite)', () {
+    test('PreferencesService persists city, temperature unit, and alert flag',
+        () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefsService = PreferencesService();
+
+      final initial = await prefsService.load();
+      expect(initial.weatherCity, 'Jakarta');
+      expect(initial.temperatureUnit, TemperatureUnit.celsius);
+      expect(initial.alertsEnabled, isTrue);
+
+      await prefsService.setWeatherCity('Bandung');
+      await prefsService.setTemperatureUnit(TemperatureUnit.fahrenheit);
+      await prefsService.setAlertsEnabled(false);
+
+      final updated = await prefsService.load();
+      expect(updated.weatherCity, 'Bandung');
+      expect(updated.temperatureUnit, TemperatureUnit.fahrenheit);
+      expect(updated.alertsEnabled, isFalse);
+      expect(
+        updated.temperatureUnit.convertFromCelsius(25.0),
+        closeTo(77.0, 0.01),
+      );
+    });
+
+    test('LocalDatabaseHelper performs CRUD with parameterized queries on 2 tables',
+        () async {
+      sqfliteFfiInit();
+      final db = LocalDatabaseHelper(
+        databaseFactoryOverride: databaseFactoryFfi,
+        customDbPathOverride: inMemoryDatabasePath,
+      );
+      await db.initialize();
+
+      final nowMs = DateTime.now().millisecondsSinceEpoch;
+      await db.upsertSensorCache(
+        CachedRoomSnapshot(
+          temperature: 30.2,
+          humidity: 68.0,
+          irDetected: true,
+          ldrValue: 1400,
+          buzzer: true,
+          mode: RoomMode.manual,
+          settings: const RoomSettings(
+            temperatureLimit: 31.0,
+            humidityLimit: 75.0,
+            ldrLimit: 1300,
+          ),
+          outdoorTemp: 26.9,
+          outdoorHumidity: 85,
+          outdoorCity: 'Bandung',
+          updatedAtMs: nowMs,
+        ),
+      );
+
+      final loadedCache = await db.getSensorCache();
+      expect(loadedCache, isNotNull);
+      expect(loadedCache!.temperature, 30.2);
+      expect(loadedCache.irDetected, isTrue);
+      expect(loadedCache.outdoorCity, 'Bandung');
+
+      await db.insertOfflineEvent(
+        HistoryEntry(
+          id: 'evt_1',
+          category: HistoryCategory.settings,
+          severity: HistorySeverity.info,
+          title: 'Draf Offline',
+          description: 'Disimpan saat offline',
+          timestampMs: nowMs,
+          source: 'offline',
+          isSynced: false,
+        ),
+        uid: 'user_1',
+      );
+
+      var pending = await db.getPendingSyncEvents();
+      expect(pending.length, 1);
+      expect(pending.first.id, 'evt_1');
+
+      await db.markEventSynced('evt_1');
+      pending = await db.getPendingSyncEvents();
+      expect(pending, isEmpty);
+
+      final allEvents = await db.getOfflineEvents();
+      expect(allEvents.length, 1);
+      expect(allEvents.first.isSynced, isTrue);
+
+      await db.deleteOfflineEvent('evt_1');
+      expect(await db.getOfflineEvents(), isEmpty);
+
+      await db.deleteSensorCache();
+      expect(await db.getSensorCache(), isNull);
+
+      await db.close();
     });
   });
 
@@ -470,6 +736,8 @@ void main() {
             dataService: dataService,
             historyService: historyService,
             weatherService: FakeWeatherService(),
+            localDb: FakeLocalDatabaseStore(),
+            preferencesStore: FakePreferencesStore(),
             initialAuthenticated: true,
           ),
         );
@@ -511,6 +779,8 @@ void main() {
             dataService: dataService,
             historyService: historyService,
             weatherService: FakeWeatherService(),
+            localDb: FakeLocalDatabaseStore(),
+            preferencesStore: FakePreferencesStore(),
             initialAuthenticated: true,
           ),
         );
@@ -573,6 +843,8 @@ void main() {
           dataService: dataService,
           historyService: historyService,
           weatherService: FakeWeatherService(),
+          localDb: FakeLocalDatabaseStore(),
+          preferencesStore: FakePreferencesStore(),
           initialAuthenticated: true,
         ),
       );
@@ -624,6 +896,8 @@ void main() {
             dataService: dataService,
             historyService: historyService,
             weatherService: FakeWeatherService(),
+            localDb: FakeLocalDatabaseStore(),
+            preferencesStore: FakePreferencesStore(),
           ),
         );
         await tester.pumpAndSettle();
@@ -694,6 +968,8 @@ void main() {
             dataService: dataService,
             historyService: historyService,
             weatherService: weatherService,
+            localDb: FakeLocalDatabaseStore(),
+            preferencesStore: FakePreferencesStore(),
             initialAuthenticated: true,
           ),
         );
@@ -740,6 +1016,61 @@ void main() {
         await tester.tap(find.text('Coba Lagi'));
         await tester.pumpAndSettle();
         expect(find.text('Data cuaca kosong.'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'SettingsPage updates temperature unit preference to Fahrenheit across Dashboard',
+      (WidgetTester tester) async {
+        final now = DateTime.now();
+        final dataService = FakeRoomDataService(
+          SmartRoomState(
+            sensors: SensorData(
+              temperature: 25.0,
+              humidity: 60.0,
+              irDetected: false,
+              ldrValue: 1800,
+              lastUpdate: now.millisecondsSinceEpoch,
+            ),
+            control: const ControlData(buzzer: false, mode: RoomMode.automatic),
+            settings: const RoomSettings.defaults(),
+            espStatus: EspConnectionStatus.online,
+            lastObservedUpdateAt: now,
+            isLoading: false,
+            isFirebaseConnected: true,
+          ),
+        );
+        final prefsStore = FakePreferencesStore();
+
+        await tester.pumpWidget(
+          SmartRoomApp(
+            dataService: dataService,
+            historyService: FakeRoomHistoryService(const []),
+            weatherService: FakeWeatherService(),
+            localDb: FakeLocalDatabaseStore(),
+            preferencesStore: prefsStore,
+            initialAuthenticated: true,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('25.0'), findsOneWidget);
+
+        await tester.tap(find.text('Batas'));
+        await tester.pumpAndSettle();
+        await tester.scrollUntilVisible(
+          find.text('°F'),
+          200,
+          scrollable: find.byType(Scrollable).last,
+        );
+        await tester.tap(find.text('°F'));
+        await tester.pumpAndSettle();
+
+        expect(prefsStore.data.temperatureUnit, TemperatureUnit.fahrenheit);
+
+        await tester.tap(find.text('Dashboard'));
+        await tester.pumpAndSettle();
+        expect(find.text('77.0'), findsOneWidget);
       },
     );
   });

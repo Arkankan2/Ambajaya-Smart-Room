@@ -64,7 +64,7 @@ class DashboardPage extends StatelessWidget {
                 builder: (context, constraints) {
                   final columns = constraints.maxWidth >= 900 ? 4 : 2;
                   final cards = [
-                    _buildTemperatureCard(context, state, sensors, settings),
+                    _buildTemperatureCard(context, provider, state, sensors, settings),
                     _buildHumidityCard(context, state, sensors, settings),
                     _buildLdrCard(context, state, sensors, settings),
                     _buildFc51Card(context, state, sensors),
@@ -118,6 +118,7 @@ class DashboardPage extends StatelessWidget {
 
   Widget _buildTemperatureCard(
     BuildContext context,
+    SmartRoomProvider provider,
     SmartRoomState state,
     SensorData? sensors,
     RoomSettings settings,
@@ -129,8 +130,8 @@ class DashboardPage extends StatelessWidget {
     return SensorCard(
       title: 'Suhu Ruangan',
       subtitle: 'DHT11',
-      valueText: hasValue ? temp.toStringAsFixed(1) : '--',
-      unit: '°C',
+      valueText: provider.formatTemperature(temp),
+      unit: provider.temperatureUnitSymbol,
       icon: Icons.thermostat_rounded,
       accentColor: isAlert ? AppTheme.statusDanger : AppTheme.cyanAccent,
       statusLabel: !hasValue
@@ -140,7 +141,7 @@ class DashboardPage extends StatelessWidget {
           ? IndicatorTone.offline
           : (isAlert ? IndicatorTone.danger : IndicatorTone.normal),
       footer: Text(
-        'Batas ${settings.temperatureLimit.toStringAsFixed(1)} °C',
+        'Batas ${provider.formatTemperature(settings.temperatureLimit)} ${provider.temperatureUnitSymbol}',
         style: const TextStyle(fontSize: 11.5, color: AppTheme.textSecondary),
       ),
       onTap: () => _openSensorDetail(

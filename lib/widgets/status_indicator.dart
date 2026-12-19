@@ -234,6 +234,11 @@ class SystemStatusBanner extends StatelessWidget {
 
     if (!state.isEspOnline) {
       final isWaiting = state.espStatus == EspConnectionStatus.waiting;
+      final labelText = state.isCachedOffline
+          ? 'Mode Offline: Menampilkan data cache SQLite lokal.'
+          : (isWaiting
+              ? 'Menunggu data awal dari ESP32.'
+              : 'ESP32 Offline: Tidak ada pembaruan baru.');
       return Container(
         width: double.infinity,
         padding: const EdgeInsets.all(14),
@@ -246,17 +251,17 @@ class SystemStatusBanner extends StatelessWidget {
         ),
         child: Row(
           children: [
-            const Icon(
-              Icons.sensors_off_rounded,
+            Icon(
+              state.isCachedOffline
+                  ? Icons.offline_pin_outlined
+                  : Icons.sensors_off_rounded,
               color: AppTheme.statusWarning,
               size: 22,
             ),
             const SizedBox(width: 10),
             Expanded(
               child: Text(
-                isWaiting
-                    ? 'Menunggu data awal dari ESP32.'
-                    : 'ESP32 Offline: Tidak ada pembaruan baru.',
+                labelText,
                 style: const TextStyle(
                   fontSize: 12.5,
                   fontWeight: FontWeight.w600,

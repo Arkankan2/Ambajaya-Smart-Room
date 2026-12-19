@@ -282,6 +282,7 @@ class HistoryEntry {
     required this.description,
     required this.timestampMs,
     this.source = 'app',
+    this.isSynced = true,
   });
 
   final String id;
@@ -291,8 +292,31 @@ class HistoryEntry {
   final String description;
   final int timestampMs;
   final String source;
+  final bool isSynced;
 
   DateTime get timestamp => DateTime.fromMillisecondsSinceEpoch(timestampMs);
+
+  HistoryEntry copyWith({
+    String? id,
+    HistoryCategory? category,
+    HistorySeverity? severity,
+    String? title,
+    String? description,
+    int? timestampMs,
+    String? source,
+    bool? isSynced,
+  }) {
+    return HistoryEntry(
+      id: id ?? this.id,
+      category: category ?? this.category,
+      severity: severity ?? this.severity,
+      title: title ?? this.title,
+      description: description ?? this.description,
+      timestampMs: timestampMs ?? this.timestampMs,
+      source: source ?? this.source,
+      isSynced: isSynced ?? this.isSynced,
+    );
+  }
 
   factory HistoryEntry.fromMap(String id, Map<dynamic, dynamic> map) {
     final rawTs = _toInt(map['timestamp']) ?? 0;
@@ -332,6 +356,7 @@ class SmartRoomState {
     this.isFirebaseConnected = false,
     this.errorMessage,
     this.isMockup = false,
+    this.isCachedOffline = false,
   });
 
   final SensorData? sensors;
@@ -343,6 +368,7 @@ class SmartRoomState {
   final bool isFirebaseConnected;
   final String? errorMessage;
   final bool isMockup;
+  final bool isCachedOffline;
 
   bool get isEspOnline => espStatus == EspConnectionStatus.online;
 

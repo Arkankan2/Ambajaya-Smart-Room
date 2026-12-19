@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import '../models/sensor_model.dart';
 import '../state/auth_provider.dart';
 import '../state/smart_room_provider.dart';
+import '../storage/preferences_service.dart';
 import '../utils/app_theme.dart';
 import '../utils/constants.dart';
 import '../widgets/status_indicator.dart';
@@ -176,6 +177,14 @@ class _SettingsPageState extends State<SettingsPage> {
           ],
         ),
         const SizedBox(height: 16),
+        _PreferencesCard(
+          preferences: provider.preferences,
+          onUnitChanged: (unit) =>
+              context.read<SmartRoomProvider>().setTemperatureUnit(unit),
+          onAlertsChanged: (enabled) =>
+              context.read<SmartRoomProvider>().setAlertsEnabled(enabled),
+        ),
+        const SizedBox(height: 12),
         const _HardwarePinInfoCard(),
         const SizedBox(height: 12),
         _AccountSessionCard(
@@ -286,6 +295,86 @@ class _ThresholdCard extends StatelessWidget {
               max: max,
               divisions: divisions,
               onChanged: onChanged,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PreferencesCard extends StatelessWidget {
+  const _PreferencesCard({
+    required this.preferences,
+    required this.onUnitChanged,
+    required this.onAlertsChanged,
+  });
+
+  final UserPreferencesData preferences;
+  final ValueChanged<TemperatureUnit> onUnitChanged;
+  final ValueChanged<bool> onAlertsChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Preferensi Aplikasi',
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w800,
+                color: AppTheme.navyDark,
+              ),
+            ),
+            const SizedBox(height: 10),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text(
+                  'Satuan Suhu',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: AppTheme.textPrimary,
+                  ),
+                ),
+                Wrap(
+                  spacing: 8,
+                  children: TemperatureUnit.values.map((unit) {
+                    final selected = preferences.temperatureUnit == unit;
+                    return ChoiceChip(
+                      label: Text(unit.symbol),
+                      selected: selected,
+                      onSelected: (_) => onUnitChanged(unit),
+                      selectedColor: AppTheme.navyPrimary,
+                      labelStyle: TextStyle(
+                        color: selected ? Colors.white : AppTheme.textPrimary,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 12,
+                      ),
+                    );
+                  }).toList(),
+                ),
+              ],
+            ),
+            const Divider(height: 16, color: AppTheme.borderSubtle),
+            SwitchListTile.adaptive(
+              contentPadding: EdgeInsets.zero,
+              title: const Text(
+                'Peringatan Suhu & Kelembapan',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: AppTheme.textPrimary,
+                ),
+              ),
+              value: preferences.alertsEnabled,
+              activeTrackColor: AppTheme.cyanAccent,
+              onChanged: onAlertsChanged,
             ),
           ],
         ),

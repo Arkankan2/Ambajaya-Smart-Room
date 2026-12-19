@@ -37,11 +37,21 @@ class _HistoryPageState extends State<HistoryPage> {
   @override
   Widget build(BuildContext context) {
     return Selector<SmartRoomProvider,
-        ({bool isMockup, List<HistoryEntry> entries, bool isLoading})>(
+        ({
+          bool isMockup,
+          List<HistoryEntry> entries,
+          bool isLoading,
+          int pendingCount,
+          bool isSyncing,
+          bool isConnected,
+        })>(
       selector: (_, p) => (
         isMockup: p.roomState.isMockup,
         entries: p.historyEntries,
         isLoading: p.isLoadingHistory,
+        pendingCount: p.pendingSyncCount,
+        isSyncing: p.isSyncing,
+        isConnected: p.roomState.isFirebaseConnected,
       ),
       builder: (context, data, _) {
         final filtered = _filterEntries(data.entries);
@@ -55,6 +65,50 @@ class _HistoryPageState extends State<HistoryPage> {
                 children: [
                   if (data.isMockup) ...[
                     const MockupDataBanner(),
+                    const SizedBox(height: 10),
+                  ],
+                  if (data.pendingCount > 0) ...[
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppTheme.statusWarning.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: AppTheme.statusWarning.withValues(alpha: 0.35),
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(
+                            Icons.sync_problem_rounded,
+                            size: 18,
+                            color: AppTheme.statusWarning,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              '${data.pendingCount} data offline menunggu sinkronisasi.',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: AppTheme.textPrimary,
+                              ),
+                            ),
+                          ),
+                          TextButton(
+                            onPressed: data.isSyncing || !data.isConnected
+                                ? null
+                                : () => _syncNow(context),
+                            child: Text(
+                              data.isSyncing ? 'Proses...' : 'Sinkronkan',
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                     const SizedBox(height: 10),
                   ],
                   Row(
@@ -177,6 +231,21 @@ class _HistoryPageState extends State<HistoryPage> {
         );
     }
   }
+
+  Future<void> _syncNow(BuildContext context) async {
+    final result = await context.read<SmartRoomProvider>().syncPendingEvents();
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(result.message),
+          backgroundColor:
+              result.success ? AppTheme.navyPrimary : AppTheme.statusDanger,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+  }
 }
 
 class _FilterChipItem extends StatelessWidget {
@@ -291,13 +360,27 @@ class _HistoryTile extends StatelessWidget {
                             ),
                           ),
                           const SizedBox(height: 6),
-                          Text(
-                            formatDateTime(entry.timestamp),
-                            style: const TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600,
-                              color: AppTheme.textSecondary,
-                            ),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(
+                                formatDateTime(entry.timestamp),
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppTheme.textSecondary,
+                                ),
+                              ),
+                              if (!entry.isSynced)
+                                const Text(
+                                  'Belum Sinkron',
+                                  style: TextStyle(
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppTheme.statusWarning,
+                                  ),
+                                ),
+                            ],
                           ),
                         ],
                       ),

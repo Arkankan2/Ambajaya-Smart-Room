@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+
 import '../models/sensor_model.dart';
 import '../models/weather_model.dart';
 import '../state/smart_room_provider.dart';
@@ -11,10 +12,7 @@ import 'sensor_detail_page.dart';
 
 /// Halaman Monitoring Sensor dengan tampilan ringkas: DHT11, FC-51, dan LDR.
 class MonitoringPage extends StatelessWidget {
-  const MonitoringPage({
-    super.key,
-    this.onOpenSettings,
-  });
+  const MonitoringPage({super.key, this.onOpenSettings});
 
   final VoidCallback? onOpenSettings;
 
@@ -27,16 +25,18 @@ class MonitoringPage extends StatelessWidget {
   }
 
   Future<void> _handleUpdateLdrLimit(BuildContext context, int newLimit) async {
-    final result =
-        await context.read<SmartRoomProvider>().updateLdrLimit(newLimit);
+    final result = await context.read<SmartRoomProvider>().updateLdrLimit(
+      newLimit,
+    );
     if (!context.mounted) return;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
           content: Text(result.message),
-          backgroundColor:
-              result.success ? AppTheme.navyPrimary : AppTheme.statusDanger,
+          backgroundColor: result.success
+              ? AppTheme.navyPrimary
+              : AppTheme.statusDanger,
           behavior: SnackBarBehavior.floating,
         ),
       );
@@ -44,8 +44,9 @@ class MonitoringPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final state =
-        context.select<SmartRoomProvider, SmartRoomState>((p) => p.roomState);
+    final state = context.select<SmartRoomProvider, SmartRoomState>(
+      (p) => p.roomState,
+    );
     final sensors = state.sensors;
     final settings = state.settings;
 
@@ -76,10 +77,8 @@ class MonitoringPage extends StatelessWidget {
         const SizedBox(height: 12),
         _Fc51MonitoringCard(
           sensors: sensors,
-          onInspectDetail: () => _openDetail(
-            context,
-            DeviceSensorSummary.fc51FromState(state),
-          ),
+          onInspectDetail: () =>
+              _openDetail(context, DeviceSensorSummary.fc51FromState(state)),
         ),
         const SizedBox(height: 12),
         _LdrMonitoringCard(
@@ -87,10 +86,8 @@ class MonitoringPage extends StatelessWidget {
           settings: settings,
           onUpdateLdrLimit: (val) => _handleUpdateLdrLimit(context, val),
           onOpenSettings: onOpenSettings,
-          onInspectDetail: () => _openDetail(
-            context,
-            DeviceSensorSummary.lightFromState(state),
-          ),
+          onInspectDetail: () =>
+              _openDetail(context, DeviceSensorSummary.lightFromState(state)),
         ),
         const SizedBox(height: 12),
         _OutdoorComparisonCard(roomState: state),
@@ -137,8 +134,9 @@ class _Dht11MonitoringCard extends StatelessWidget {
               onTap: onInspectTemp,
               child: _MetricProgressRow(
                 label: 'Suhu',
-                valueText:
-                    temp != null ? '${temp.toStringAsFixed(1)} °C' : '-- °C',
+                valueText: temp != null
+                    ? '${temp.toStringAsFixed(1)} °C'
+                    : '-- °C',
                 limitText:
                     'Batas ${settings.temperatureLimit.toStringAsFixed(1)} °C',
                 progress: temp != null ? (temp / 50.0).clamp(0.0, 1.0) : 0.0,
@@ -153,8 +151,7 @@ class _Dht11MonitoringCard extends StatelessWidget {
               onTap: onInspectHumidity,
               child: _MetricProgressRow(
                 label: 'Kelembapan',
-                valueText:
-                    hum != null ? '${hum.toStringAsFixed(1)} %' : '-- %',
+                valueText: hum != null ? '${hum.toStringAsFixed(1)} %' : '-- %',
                 limitText:
                     'Batas ${settings.humidityLimit.toStringAsFixed(1)} %',
                 progress: hum != null ? (hum / 100.0).clamp(0.0, 1.0) : 0.0,
@@ -341,8 +338,8 @@ class _Fc51MonitoringCard extends StatelessWidget {
                             !hasData
                                 ? Icons.help_outline_rounded
                                 : (detected
-                                    ? Icons.visibility_rounded
-                                    : Icons.check_circle_outline_rounded),
+                                      ? Icons.visibility_rounded
+                                      : Icons.check_circle_outline_rounded),
                             key: ValueKey(detected),
                             color: toneColor,
                             size: 24,
@@ -359,8 +356,8 @@ class _Fc51MonitoringCard extends StatelessWidget {
                             !hasData
                                 ? 'Belum Tersedia'
                                 : (detected
-                                    ? 'Objek Terdeteksi'
-                                    : 'Tidak Terdeteksi'),
+                                      ? 'Objek Terdeteksi'
+                                      : 'Tidak Terdeteksi'),
                             style: TextStyle(
                               fontSize: 15.5,
                               fontWeight: FontWeight.w800,
@@ -372,8 +369,8 @@ class _Fc51MonitoringCard extends StatelessWidget {
                             !hasData
                                 ? 'Menunggu data sensor IR.'
                                 : (detected
-                                    ? 'Aktivitas objek dicatat ke riwayat.'
-                                    : 'Area sensor bebas objek.'),
+                                      ? 'Aktivitas objek dicatat ke riwayat.'
+                                      : 'Area sensor bebas objek.'),
                             style: const TextStyle(
                               fontSize: 12,
                               color: AppTheme.textSecondary,
@@ -539,7 +536,8 @@ class _LdrMonitoringCard extends StatelessWidget {
                     ),
                   ),
                   TextButton(
-                    onPressed: onOpenSettings ??
+                    onPressed:
+                        onOpenSettings ??
                         (onUpdateLdrLimit != null
                             ? () => _showQuickLdrDialog(context)
                             : null),
@@ -703,7 +701,7 @@ class _OutdoorComparisonCard extends StatelessWidget {
             _SensorCardTitle(
               icon: Icons.cloud_outlined,
               iconColor: AppTheme.cyanAccent,
-              title: 'Cuaca Luar (Open-Meteo)',
+              title: 'Cuaca Luar',
               subtitle: 'Pembanding suhu ruangan',
               trailing: IconButton(
                 onPressed: weatherProvider.refreshWeather,
@@ -770,32 +768,45 @@ class _OutdoorComparisonCard extends StatelessWidget {
                 }
 
                 if (snapshot.hasError) {
-                  return _WeatherStatusBox(
-                    toneColor: AppTheme.statusDanger,
-                    child: Row(
-                      children: [
-                        const Icon(
-                          Icons.error_outline_rounded,
-                          color: AppTheme.statusDanger,
-                          size: 20,
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            snapshot.error.toString(),
-                            style: const TextStyle(
-                              fontSize: 12,
-                              color: AppTheme.textPrimary,
-                              fontWeight: FontWeight.w600,
+                  final cached = weatherProvider.cachedWeather;
+                  return Column(
+                    children: [
+                      _WeatherStatusBox(
+                        toneColor: AppTheme.statusDanger,
+                        child: Row(
+                          children: [
+                            const Icon(
+                              Icons.error_outline_rounded,
+                              color: AppTheme.statusDanger,
+                              size: 20,
                             ),
-                          ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                snapshot.error.toString(),
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: AppTheme.textPrimary,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                            TextButton(
+                              onPressed: weatherProvider.refreshWeather,
+                              child: const Text('Coba Lagi'),
+                            ),
+                          ],
                         ),
-                        TextButton(
-                          onPressed: weatherProvider.refreshWeather,
-                          child: const Text('Coba Lagi'),
+                      ),
+                      if (cached != null) ...[
+                        const SizedBox(height: 8),
+                        _OutdoorWeatherSummaryBox(
+                          weather: cached,
+                          indoorTemp: roomState.sensors?.temperature,
+                          isCachedFallback: true,
                         ),
                       ],
-                    ),
+                    ],
                   );
                 }
 
@@ -830,57 +841,9 @@ class _OutdoorComparisonCard extends StatelessWidget {
                   );
                 }
 
-                final indoorTemp = roomState.sensors?.temperature;
-                final diff = indoorTemp != null
-                    ? indoorTemp - weather.outdoorTemp
-                    : null;
-                final diffText = diff == null
-                    ? '--'
-                    : '${diff >= 0 ? '+' : ''}${diff.toStringAsFixed(1)} °C';
-
-                return Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: AppTheme.background,
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              '${weather.outdoorTemp.toStringAsFixed(1)} °C',
-                              style: const TextStyle(
-                                fontSize: 22,
-                                fontWeight: FontWeight.w800,
-                                color: AppTheme.navyPrimary,
-                                fontFeatures: [FontFeature.tabularFigures()],
-                              ),
-                            ),
-                            Text(
-                              '${weather.locationName} • ${weather.weatherLabel} • ${weather.outdoorHumidity}%',
-                              style: const TextStyle(
-                                fontSize: 12,
-                                color: AppTheme.textSecondary,
-                              ),
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      StatusIndicator(
-                        label: 'Selisih $diffText',
-                        tone: diff != null && diff > 2
-                            ? IndicatorTone.warning
-                            : IndicatorTone.info,
-                        compact: true,
-                      ),
-                    ],
-                  ),
+                return _OutdoorWeatherSummaryBox(
+                  weather: weather,
+                  indoorTemp: roomState.sensors?.temperature,
                 );
               },
             ),
@@ -923,11 +886,75 @@ class _OutdoorComparisonCard extends StatelessWidget {
   }
 }
 
-class _WeatherStatusBox extends StatelessWidget {
-  const _WeatherStatusBox({
-    required this.child,
-    this.toneColor,
+class _OutdoorWeatherSummaryBox extends StatelessWidget {
+  const _OutdoorWeatherSummaryBox({
+    required this.weather,
+    required this.indoorTemp,
+    this.isCachedFallback = false,
   });
+
+  final WeatherModel weather;
+  final double? indoorTemp;
+  final bool isCachedFallback;
+
+  @override
+  Widget build(BuildContext context) {
+    final diff = indoorTemp != null ? indoorTemp! - weather.outdoorTemp : null;
+    final diffText = diff == null
+        ? '--'
+        : '${diff >= 0 ? '+' : ''}${diff.toStringAsFixed(1)} °C';
+
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppTheme.background,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${weather.outdoorTemp.toStringAsFixed(1)} °C',
+                  style: const TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w800,
+                    color: AppTheme.navyPrimary,
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
+                ),
+                Text(
+                  isCachedFallback
+                      ? 'Cache SQLite (${weather.locationName} • ${weather.outdoorHumidity}%)'
+                      : '${weather.locationName} • ${weather.weatherLabel} • ${weather.outdoorHumidity}%',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: AppTheme.textSecondary,
+                  ),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          StatusIndicator(
+            label: 'Selisih $diffText',
+            tone: diff != null && diff > 2
+                ? IndicatorTone.warning
+                : IndicatorTone.info,
+            compact: true,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _WeatherStatusBox extends StatelessWidget {
+  const _WeatherStatusBox({required this.child, this.toneColor});
 
   final Widget child;
   final Color? toneColor;

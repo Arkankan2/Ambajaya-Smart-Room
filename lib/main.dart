@@ -12,6 +12,8 @@ import 'services/weather_api_service.dart';
 import 'state/auth_provider.dart';
 import 'state/smart_room_provider.dart';
 import 'state/weather_provider.dart';
+import 'storage/local_database_helper.dart';
+import 'storage/preferences_service.dart';
 import 'utils/app_theme.dart';
 import 'utils/constants.dart';
 import 'widgets/app_logo.dart';
@@ -28,16 +30,23 @@ class SmartRoomApp extends StatelessWidget {
     this.dataService,
     this.historyService,
     this.weatherService,
+    this.localDb,
+    this.preferencesStore,
     this.initialAuthenticated = false,
   });
 
   final RoomDataService? dataService;
   final RoomHistoryService? historyService;
   final OutdoorWeatherService? weatherService;
+  final LocalDatabaseStore? localDb;
+  final PreferencesStore? preferencesStore;
   final bool initialAuthenticated;
 
   @override
   Widget build(BuildContext context) {
+    final sharedLocalDb = localDb ?? LocalDatabaseHelper();
+    final sharedPrefs = preferencesStore ?? PreferencesService();
+
     return MultiProvider(
       providers: [
         ChangeNotifierProvider<AuthProvider>(
@@ -49,11 +58,15 @@ class SmartRoomApp extends StatelessWidget {
           create: (_) => SmartRoomProvider(
             dataService: dataService,
             historyService: historyService,
+            localDb: sharedLocalDb,
+            preferencesStore: sharedPrefs,
           )..initialize(),
         ),
         ChangeNotifierProvider<WeatherProvider>(
           create: (_) => WeatherProvider(
             weatherService: weatherService,
+            localDb: sharedLocalDb,
+            preferencesStore: sharedPrefs,
           ),
         ),
       ],
