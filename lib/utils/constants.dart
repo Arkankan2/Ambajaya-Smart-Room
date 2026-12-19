@@ -58,4 +58,9 @@ class AppConstants {
   static const String pinDht11 = 'GPIO 4';
   static const String pinLdr = 'GPIO 34';
   static const String pinBuzzer = 'GPIO 26';
+
+  // Konfigurasi REST API eksternal (Open-Meteo GET + JSONPlaceholder POST)
+  static const String openMeteoBaseUrl = 'https://api.open-meteo.com/v1/forecast';
+  static const String reportApiUrl = 'https://jsonplaceholder.typicode.com/posts';
+  static const Duration apiTimeout = Duration(seconds: 8);
 }

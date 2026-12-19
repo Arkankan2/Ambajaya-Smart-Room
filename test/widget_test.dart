@@ -1,11 +1,17 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:smart_room_monitoring/main.dart';
 import 'package:smart_room_monitoring/models/sensor_model.dart';
+import 'package:smart_room_monitoring/models/weather_model.dart';
+import 'package:smart_room_monitoring/pages/monitoring_page.dart';
 import 'package:smart_room_monitoring/services/firebase_service.dart';
 import 'package:smart_room_monitoring/services/history_service.dart';
+import 'package:smart_room_monitoring/services/weather_api_service.dart';
 import 'package:smart_room_monitoring/state/auth_provider.dart';
 import 'package:smart_room_monitoring/state/smart_room_provider.dart';
 
@@ -153,6 +159,61 @@ class FakeRoomHistoryService implements RoomHistoryService {
   }
 }
 
+enum FakeWeatherMode { success, empty, error, timeout }
+
+class FakeWeatherService implements OutdoorWeatherService {
+  FakeWeatherService({
+    this.mode = FakeWeatherMode.success,
+    this.outdoorTemp = 26.5,
+  });
+
+  FakeWeatherMode mode;
+  final double outdoorTemp;
+  RoomReportRequest? lastReportRequest;
+
+  @override
+  Future<WeatherModel?> fetchCurrentWeather(CityLocation city) async {
+    switch (mode) {
+      case FakeWeatherMode.success:
+        return WeatherModel(
+          locationName: city.name,
+          latitude: city.latitude,
+          longitude: city.longitude,
+          outdoorTemp: outdoorTemp,
+          outdoorHumidity: 80,
+          weatherCode: 2,
+          fetchedAt: DateTime.now(),
+        );
+      case FakeWeatherMode.empty:
+        return null;
+      case FakeWeatherMode.error:
+        throw const WeatherApiException(
+          'Server cuaca sedang bermasalah.',
+          WeatherApiErrorType.server,
+        );
+      case FakeWeatherMode.timeout:
+        throw const WeatherApiException(
+          'Permintaan ke API cuaca melewati batas waktu (timeout).',
+          WeatherApiErrorType.timeout,
+        );
+    }
+  }
+
+  @override
+  Future<RoomReportResponse> sendRoomReport(RoomReportRequest request) async {
+    lastReportRequest = request;
+    return RoomReportResponse(
+      id: 101,
+      title: request.title,
+      body: request.body,
+      sentAt: DateTime.now(),
+    );
+  }
+
+  @override
+  void dispose() {}
+}
+
 void main() {
   group('Model parsing & light classification', () {
     test('SensorData.fromMap parses valid and null values safely', () {
@@ -263,6 +324,125 @@ void main() {
     });
   });
 
+  group('REST API models and WeatherApiService', () {
+    test('WeatherModel and RoomReport serialize fromJson and toJson accurately',
+        () {
+      final weather = WeatherModel.fromJson(
+        {
+          'latitude': -6.2,
+          'longitude': 106.8,
+          'current': {
+            'temperature_2m': 27.4,
+            'relative_humidity_2m': 84,
+            'weather_code': 3,
+          },
+        },
+        locationName: 'Jakarta',
+      );
+      expect(weather.outdoorTemp, 27.4);
+      expect(weather.outdoorHumidity, 84);
+      expect(weather.weatherLabel, 'Berawan');
+      expect(weather.toJson()['location_name'], 'Jakarta');
+
+      const req = RoomReportRequest(
+        title: 'Laporan Uji',
+        body: 'Suhu normal',
+        userId: 1,
+        indoorTemp: 28.0,
+        outdoorTemp: 27.4,
+        locationName: 'Jakarta',
+      );
+      final roundTrip = RoomReportRequest.fromJson(req.toJson());
+      expect(roundTrip.title, 'Laporan Uji');
+      expect(roundTrip.indoorTemp, 28.0);
+    });
+
+    test('WeatherApiService handles GET success, empty, server error, timeout, and POST',
+        () async {
+      final successClient = MockClient((request) async {
+        if (request.method == 'GET') {
+          return http.Response(
+            jsonEncode({
+              'latitude': -6.2,
+              'longitude': 106.8,
+              'current': {
+                'temperature_2m': 26.8,
+                'relative_humidity_2m': 88,
+                'weather_code': 0,
+              },
+            }),
+            200,
+          );
+        }
+        return http.Response(
+          jsonEncode({'id': 101, 'title': 'Ok', 'body': 'Terkirim'}),
+          201,
+        );
+      });
+
+      final api = WeatherApiService(client: successClient);
+      final weather = await api.fetchCurrentWeather(CityLocation.presets.first);
+      expect(weather, isNotNull);
+      expect(weather!.outdoorTemp, 26.8);
+
+      final report = await api.sendRoomReport(
+        const RoomReportRequest(
+          title: 'Ok',
+          body: 'Terkirim',
+          userId: 1,
+          indoorTemp: 28.0,
+          outdoorTemp: 26.8,
+          locationName: 'Jakarta',
+        ),
+      );
+      expect(report.id, 101);
+      api.dispose();
+
+      final emptyApi = WeatherApiService(
+        client: MockClient((_) async => http.Response('{}', 200)),
+      );
+      expect(
+        await emptyApi.fetchCurrentWeather(CityLocation.presets.first),
+        isNull,
+      );
+      emptyApi.dispose();
+
+      final errorApi = WeatherApiService(
+        client: MockClient((_) async => http.Response('error', 503)),
+      );
+      expect(
+        () => errorApi.fetchCurrentWeather(CityLocation.presets.first),
+        throwsA(
+          isA<WeatherApiException>().having(
+            (e) => e.type,
+            'type',
+            WeatherApiErrorType.server,
+          ),
+        ),
+      );
+      errorApi.dispose();
+
+      final timeoutApi = WeatherApiService(
+        timeout: const Duration(milliseconds: 20),
+        client: MockClient((_) async {
+          await Future<void>.delayed(const Duration(milliseconds: 80));
+          return http.Response('{}', 200);
+        }),
+      );
+      expect(
+        () => timeoutApi.fetchCurrentWeather(CityLocation.presets.first),
+        throwsA(
+          isA<WeatherApiException>().having(
+            (e) => e.type,
+            'type',
+            WeatherApiErrorType.timeout,
+          ),
+        ),
+      );
+      timeoutApi.dispose();
+    });
+  });
+
   group('SmartRoomApp UI & interaction flows', () {
     testWidgets(
       'Displays ESP32 offline banner even when Firebase is connected',
@@ -289,6 +469,7 @@ void main() {
           SmartRoomApp(
             dataService: dataService,
             historyService: historyService,
+            weatherService: FakeWeatherService(),
             initialAuthenticated: true,
           ),
         );
@@ -329,6 +510,7 @@ void main() {
           SmartRoomApp(
             dataService: dataService,
             historyService: historyService,
+            weatherService: FakeWeatherService(),
             initialAuthenticated: true,
           ),
         );
@@ -390,6 +572,7 @@ void main() {
         SmartRoomApp(
           dataService: dataService,
           historyService: historyService,
+          weatherService: FakeWeatherService(),
           initialAuthenticated: true,
         ),
       );
@@ -440,6 +623,7 @@ void main() {
           SmartRoomApp(
             dataService: dataService,
             historyService: historyService,
+            weatherService: FakeWeatherService(),
           ),
         );
         await tester.pumpAndSettle();
@@ -478,6 +662,84 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('Masuk ke Akun'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'MonitoringPage displays Open-Meteo comparison, empty/timeout states, and sends POST report',
+      (WidgetTester tester) async {
+        final now = DateTime.now();
+        final dataService = FakeRoomDataService(
+          SmartRoomState(
+            sensors: SensorData(
+              temperature: 29.5,
+              humidity: 64.0,
+              irDetected: false,
+              ldrValue: 1800,
+              lastUpdate: now.millisecondsSinceEpoch,
+            ),
+            control: const ControlData(buzzer: false, mode: RoomMode.automatic),
+            settings: const RoomSettings.defaults(),
+            espStatus: EspConnectionStatus.online,
+            lastObservedUpdateAt: now,
+            isLoading: false,
+            isFirebaseConnected: true,
+          ),
+        );
+        final historyService = FakeRoomHistoryService(const []);
+        final weatherService = FakeWeatherService(outdoorTemp: 26.5);
+
+        await tester.pumpWidget(
+          SmartRoomApp(
+            dataService: dataService,
+            historyService: historyService,
+            weatherService: weatherService,
+            initialAuthenticated: true,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('Sensor'));
+        await tester.pumpAndSettle();
+
+        final monitoringScrollable = find
+            .descendant(
+              of: find.byType(MonitoringPage),
+              matching: find.byType(Scrollable),
+            )
+            .first;
+
+        await tester.scrollUntilVisible(
+          find.text('Kirim Laporan (POST)'),
+          200,
+          scrollable: monitoringScrollable,
+        );
+        await tester.drag(monitoringScrollable, const Offset(0, -140));
+        await tester.pumpAndSettle();
+
+        expect(find.text('26.5 °C'), findsOneWidget);
+        expect(find.text('Selisih +3.0 °C'), findsOneWidget);
+
+        await tester.tap(find.text('Kirim Laporan (POST)'));
+        await tester.pumpAndSettle();
+
+        expect(weatherService.lastReportRequest, isNotNull);
+        expect(find.text('Laporan terakhir terkirim (#101)'), findsOneWidget);
+
+        weatherService.mode = FakeWeatherMode.timeout;
+        await tester.scrollUntilVisible(
+          find.byTooltip('Muat Ulang'),
+          -150,
+          scrollable: monitoringScrollable,
+        );
+        await tester.tap(find.byTooltip('Muat Ulang'));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('timeout'), findsOneWidget);
+
+        weatherService.mode = FakeWeatherMode.empty;
+        await tester.tap(find.text('Coba Lagi'));
+        await tester.pumpAndSettle();
+        expect(find.text('Data cuaca kosong.'), findsOneWidget);
       },
     );
   });

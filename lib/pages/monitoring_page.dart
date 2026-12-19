@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../models/sensor_model.dart';
+import '../models/weather_model.dart';
 import '../state/smart_room_provider.dart';
+import '../state/weather_provider.dart';
 import '../utils/app_theme.dart';
 import '../utils/constants.dart';
 import '../widgets/status_indicator.dart';
@@ -90,6 +92,8 @@ class MonitoringPage extends StatelessWidget {
             DeviceSensorSummary.lightFromState(state),
           ),
         ),
+        const SizedBox(height: 12),
+        _OutdoorComparisonCard(roomState: state),
       ],
     );
   }
@@ -654,6 +658,293 @@ class _SensorCardTitle extends StatelessWidget {
         ),
         ?trailing,
       ],
+    );
+  }
+}
+
+class _OutdoorComparisonCard extends StatelessWidget {
+  const _OutdoorComparisonCard({required this.roomState});
+
+  final SmartRoomState roomState;
+
+  Future<void> _sendReport(BuildContext context) async {
+    final weatherProvider = context.read<WeatherProvider>();
+    final ok = await weatherProvider.sendRoomReport(
+      indoorTemp: roomState.sensors?.temperature,
+      indoorHumidity: roomState.sensors?.humidity,
+      isEspOnline: roomState.isEspOnline,
+    );
+    if (!context.mounted) return;
+    final msg = ok
+        ? 'Laporan terkirim (ID #${weatherProvider.lastReport?.id ?? '-'})'
+        : (weatherProvider.reportError ?? 'Gagal mengirim laporan.');
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(msg),
+          backgroundColor: ok ? AppTheme.navyPrimary : AppTheme.statusDanger,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final weatherProvider = context.watch<WeatherProvider>();
+    final selectedCity = weatherProvider.selectedCity;
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _SensorCardTitle(
+              icon: Icons.cloud_outlined,
+              iconColor: AppTheme.cyanAccent,
+              title: 'Cuaca Luar (Open-Meteo)',
+              subtitle: 'Pembanding suhu ruangan',
+              trailing: IconButton(
+                onPressed: weatherProvider.refreshWeather,
+                tooltip: 'Muat Ulang',
+                icon: const Icon(
+                  Icons.refresh_rounded,
+                  color: AppTheme.navyPrimary,
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: CityLocation.presets.map((city) {
+                  final selected = city.name == selectedCity.name;
+                  return Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: ChoiceChip(
+                      label: Text(city.name),
+                      selected: selected,
+                      onSelected: (_) =>
+                          context.read<WeatherProvider>().selectCity(city),
+                      selectedColor: AppTheme.navyPrimary,
+                      backgroundColor: AppTheme.background,
+                      labelStyle: TextStyle(
+                        color: selected ? Colors.white : AppTheme.textPrimary,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  );
+                }).toList(),
+              ),
+            ),
+            const SizedBox(height: 12),
+            FutureBuilder<WeatherModel?>(
+              future: weatherProvider.weatherFuture,
+              builder: (context, snapshot) {
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return const _WeatherStatusBox(
+                    child: Row(
+                      children: [
+                        SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: AppTheme.cyanAccent,
+                          ),
+                        ),
+                        SizedBox(width: 10),
+                        Text(
+                          'Memuat suhu luar ruangan...',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: AppTheme.textSecondary,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                }
+
+                if (snapshot.hasError) {
+                  return _WeatherStatusBox(
+                    toneColor: AppTheme.statusDanger,
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.error_outline_rounded,
+                          color: AppTheme.statusDanger,
+                          size: 20,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            snapshot.error.toString(),
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: AppTheme.textPrimary,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: weatherProvider.refreshWeather,
+                          child: const Text('Coba Lagi'),
+                        ),
+                      ],
+                    ),
+                  );
+                }
+
+                final weather = snapshot.data;
+                if (weather == null) {
+                  return _WeatherStatusBox(
+                    toneColor: AppTheme.statusWarning,
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.cloud_off_outlined,
+                          color: AppTheme.statusWarning,
+                          size: 20,
+                        ),
+                        const SizedBox(width: 10),
+                        const Expanded(
+                          child: Text(
+                            'Data cuaca kosong.',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              color: AppTheme.textPrimary,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: weatherProvider.refreshWeather,
+                          child: const Text('Muat Ulang'),
+                        ),
+                      ],
+                    ),
+                  );
+                }
+
+                final indoorTemp = roomState.sensors?.temperature;
+                final diff = indoorTemp != null
+                    ? indoorTemp - weather.outdoorTemp
+                    : null;
+                final diffText = diff == null
+                    ? '--'
+                    : '${diff >= 0 ? '+' : ''}${diff.toStringAsFixed(1)} °C';
+
+                return Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: AppTheme.background,
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '${weather.outdoorTemp.toStringAsFixed(1)} °C',
+                              style: const TextStyle(
+                                fontSize: 22,
+                                fontWeight: FontWeight.w800,
+                                color: AppTheme.navyPrimary,
+                                fontFeatures: [FontFeature.tabularFigures()],
+                              ),
+                            ),
+                            Text(
+                              '${weather.locationName} • ${weather.weatherLabel} • ${weather.outdoorHumidity}%',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: AppTheme.textSecondary,
+                              ),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      StatusIndicator(
+                        label: 'Selisih $diffText',
+                        tone: diff != null && diff > 2
+                            ? IndicatorTone.warning
+                            : IndicatorTone.info,
+                        compact: true,
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: weatherProvider.isSendingReport
+                    ? null
+                    : () => _sendReport(context),
+                icon: weatherProvider.isSendingReport
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.send_rounded, size: 17),
+                label: Text(
+                  weatherProvider.isSendingReport
+                      ? 'Mengirim...'
+                      : 'Kirim Laporan (POST)',
+                ),
+              ),
+            ),
+            if (weatherProvider.lastReport != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                'Laporan terakhir terkirim (#${weatherProvider.lastReport!.id})',
+                style: const TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                  color: AppTheme.statusNormal,
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _WeatherStatusBox extends StatelessWidget {
+  const _WeatherStatusBox({
+    required this.child,
+    this.toneColor,
+  });
+
+  final Widget child;
+  final Color? toneColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final border = toneColor?.withValues(alpha: 0.35) ?? AppTheme.borderSubtle;
+    final bg = toneColor?.withValues(alpha: 0.08) ?? AppTheme.background;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: border),
+      ),
+      child: child,
     );
   }
 }

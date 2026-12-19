@@ -8,8 +8,10 @@ import 'pages/monitoring_page.dart';
 import 'pages/settings_page.dart';
 import 'services/firebase_service.dart';
 import 'services/history_service.dart';
+import 'services/weather_api_service.dart';
 import 'state/auth_provider.dart';
 import 'state/smart_room_provider.dart';
+import 'state/weather_provider.dart';
 import 'utils/app_theme.dart';
 import 'utils/constants.dart';
 import 'widgets/app_logo.dart';
@@ -25,11 +27,13 @@ class SmartRoomApp extends StatelessWidget {
     super.key,
     this.dataService,
     this.historyService,
+    this.weatherService,
     this.initialAuthenticated = false,
   });
 
   final RoomDataService? dataService;
   final RoomHistoryService? historyService;
+  final OutdoorWeatherService? weatherService;
   final bool initialAuthenticated;
 
   @override
@@ -46,6 +50,11 @@ class SmartRoomApp extends StatelessWidget {
             dataService: dataService,
             historyService: historyService,
           )..initialize(),
+        ),
+        ChangeNotifierProvider<WeatherProvider>(
+          create: (_) => WeatherProvider(
+            weatherService: weatherService,
+          ),
         ),
       ],
       child: MaterialApp(

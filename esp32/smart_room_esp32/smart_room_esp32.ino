@@ -23,8 +23,8 @@
 #include <math.h>
 
 // ==================== KONFIGURASI WIFI & FIREBASE ====================
-const char* WIFI_SSID = "Bang Bentar";
-const char* WIFI_PASSWORD = "12345678";
+const char* WIFI_SSID = "Tusk";
+const char* WIFI_PASSWORD = "Kaine234";
 const String FIREBASE_HOST = "https://smartroom-4d050-default-rtdb.asia-southeast1.firebasedatabase.app";
 // Opsional: isi jika Rules Firebase memakai auth token/secret; biarkan "" jika rules .read/.write = true
 const String FIREBASE_AUTH = "";
