@@ -33,7 +33,7 @@ const String FIREBASE_AUTH = "";
 const uint8_t PIN_FC51 = 27;
 const uint8_t PIN_DHT11 = 4;
 const uint8_t PIN_LDR = 34;
-const uint8_t PIN_BUZZER = 25;
+const uint8_t PIN_BUZZER = 26;
 
 WiFiClientSecure apiSecureClient;
 HTTPClient apiHttp;
@@ -297,7 +297,10 @@ void applyControlUpdate(bool hasMode, const String& modeVal, bool hasBuzzer, boo
   if (stateMutex != nullptr) xSemaphoreTake(stateMutex, portMAX_DELAY);
   if (hasMode) currentMode = modeVal;
   if (hasBuzzer) remoteBuzzer = buzzerVal;
+  String modeNow = currentMode;
+  bool buzzerNow = remoteBuzzer;
   if (stateMutex != nullptr) xSemaphoreGive(stateMutex);
+  Serial.println("Control update -> mode: " + modeNow + ", buzzer: " + String(buzzerNow ? "true" : "false"));
 }
 
 bool firebaseGet(const String& path, String& outBody) {
@@ -694,6 +697,11 @@ void setup() {
   pinMode(PIN_BUZZER, OUTPUT);
   setBuzzerToneHardware(false);
 
+  // Bip singkat saat boot untuk memastikan wiring passive buzzer GPIO 26 aktif
+  tone(PIN_BUZZER, BUZZER_FREQ_HZ);
+  delay(120);
+  noTone(PIN_BUZZER);
+
   lastIrDetected = (digitalRead(PIN_FC51) == LOW);
   lastLdrValue = readAveragedLdr();
   sharedIrDetected = lastIrDetected;
@@ -757,28 +765,20 @@ void loop() {
   }
 
   // 3. Evaluasi target buzzer sesuai mode (update dari SSE nyaris instan)
+  // DHT11 & LDR hanya mencatat kondisi ruangan; pada mode otomatis hanya sensor IR FC-51 yang memicu buzzer.
   String modeSnap;
   bool remoteSnap = false;
-  float tLimit = 30.0f;
-  float hLimit = 70.0f;
-  int lLimit = 1500;
 
   xSemaphoreTake(stateMutex, portMAX_DELAY);
   modeSnap = currentMode;
   remoteSnap = remoteBuzzer;
-  tLimit = tempLimit;
-  hLimit = humLimit;
-  lLimit = ldrLimit;
   xSemaphoreGive(stateMutex);
 
   bool targetBuzzer = false;
   if (modeSnap == "manual") {
     targetBuzzer = remoteSnap;
   } else {
-    bool tempAlert = !isnan(lastValidTemp) && lastValidTemp >= tLimit;
-    bool humAlert = !isnan(lastValidHum) && lastValidHum >= hLimit;
-    bool lightAlert = lastLdrValue < lLimit;
-    targetBuzzer = tempAlert || humAlert || lightAlert;
+    targetBuzzer = lastIrDetected;
 
     xSemaphoreTake(stateMutex, portMAX_DELAY);
     autoBuzzerTarget = targetBuzzer;

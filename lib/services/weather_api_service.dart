@@ -1,16 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
+
 import 'package:http/http.dart' as http;
+
 import '../models/weather_model.dart';
 import '../utils/constants.dart';
 
 /// Jenis error REST API agar UI dapat menampilkan pesan spesifik (termasuk timeout).
-enum WeatherApiErrorType {
-  timeout,
-  network,
-  server,
-  invalidFormat,
-}
+enum WeatherApiErrorType { timeout, network, server, invalidFormat }
 
 class WeatherApiException implements Exception {
   const WeatherApiException(this.message, this.type);
@@ -34,8 +31,8 @@ class WeatherApiService implements OutdoorWeatherService {
   WeatherApiService({
     http.Client? client,
     this.timeout = AppConstants.apiTimeout,
-  })  : _ownsClient = client == null,
-        _client = client ?? http.Client();
+  }) : _ownsClient = client == null,
+       _client = client ?? http.Client();
 
   final bool _ownsClient;
   final http.Client _client;

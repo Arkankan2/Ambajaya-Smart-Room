@@ -10,7 +10,10 @@ import 'package:smart_room_monitoring/main.dart';
 import 'package:smart_room_monitoring/models/sensor_model.dart';
 import 'package:smart_room_monitoring/models/weather_model.dart';
 import 'package:smart_room_monitoring/pages/monitoring_page.dart';
+import 'package:smart_room_monitoring/services/auth_service.dart';
+import 'package:smart_room_monitoring/services/fcm_service.dart';
 import 'package:smart_room_monitoring/services/firebase_service.dart';
+import 'package:smart_room_monitoring/services/firestore_service.dart';
 import 'package:smart_room_monitoring/services/history_service.dart';
 import 'package:smart_room_monitoring/services/weather_api_service.dart';
 import 'package:smart_room_monitoring/state/auth_provider.dart';
@@ -220,7 +223,7 @@ class FakeWeatherService implements OutdoorWeatherService {
 
 class FakePreferencesStore implements PreferencesStore {
   FakePreferencesStore([UserPreferencesData? initial])
-      : data = initial ?? const UserPreferencesData();
+    : data = initial ?? const UserPreferencesData();
 
   UserPreferencesData data;
 
@@ -308,6 +311,163 @@ class FakeLocalDatabaseStore implements LocalDatabaseStore {
   Future<void> close() async {}
 }
 
+class FakeAuthService implements AuthService {
+  FakeAuthService({AuthUser? initialUser}) : _currentUser = initialUser;
+
+  final StreamController<AuthUser?> _controller =
+      StreamController<AuthUser?>.broadcast();
+  AuthUser? _currentUser;
+
+  @override
+  Stream<AuthUser?> get authStateChanges => _controller.stream;
+
+  @override
+  AuthUser? get currentUser => _currentUser;
+
+  @override
+  Future<AuthUser> signInWithEmail({
+    required String email,
+    required String password,
+  }) async {
+    _currentUser = AuthUser(uid: 'uid_${email.hashCode}', email: email);
+    _controller.add(_currentUser);
+    return _currentUser!;
+  }
+
+  @override
+  Future<AuthUser> registerWithEmail({
+    required String email,
+    required String password,
+  }) {
+    return signInWithEmail(email: email, password: password);
+  }
+
+  @override
+  Future<void> signOut() async {
+    _currentUser = null;
+    _controller.add(null);
+  }
+}
+
+class FakeFirestoreService implements FirestoreRoomService {
+  final Map<String, Map<String, dynamic>> profiles = {};
+  final Map<String, List<UserDeviceRecord>> _devicesByUid = {};
+  final Map<String, List<HistoryEntry>> _logsByUid = {};
+  final StreamController<void> _devicesTick =
+      StreamController<void>.broadcast();
+  final StreamController<void> _logsTick = StreamController<void>.broadcast();
+
+  @override
+  Future<void> upsertUserProfile({
+    required String uid,
+    required String email,
+    String? fcmToken,
+    String? preferredCity,
+  }) async {
+    profiles[uid] = {
+      'email': email,
+      'fcmToken': ?fcmToken,
+      'preferredCity': ?preferredCity,
+    };
+  }
+
+  @override
+  Stream<List<UserDeviceRecord>> watchUserDevices(String uid) async* {
+    yield List.unmodifiable(_devicesByUid[uid] ?? const []);
+    await for (final _ in _devicesTick.stream) {
+      yield List.unmodifiable(_devicesByUid[uid] ?? const []);
+    }
+  }
+
+  @override
+  Future<void> saveUserDevice(String uid, UserDeviceRecord device) async {
+    final list = List<UserDeviceRecord>.from(_devicesByUid[uid] ?? const []);
+    final idx = list.indexWhere((d) => d.id == device.id);
+    if (idx >= 0) {
+      list[idx] = device;
+    } else {
+      list.insert(0, device);
+    }
+    _devicesByUid[uid] = list;
+    _devicesTick.add(null);
+  }
+
+  @override
+  Future<void> deleteUserDevice(String uid, String deviceId) async {
+    final list = List<UserDeviceRecord>.from(_devicesByUid[uid] ?? const [])
+      ..removeWhere((d) => d.id == deviceId);
+    _devicesByUid[uid] = list;
+    _devicesTick.add(null);
+  }
+
+  @override
+  Stream<List<HistoryEntry>> watchUserLogs(String uid) async* {
+    yield List.unmodifiable(_logsByUid[uid] ?? const []);
+    await for (final _ in _logsTick.stream) {
+      yield List.unmodifiable(_logsByUid[uid] ?? const []);
+    }
+  }
+
+  @override
+  Future<void> addUserLog(String uid, HistoryEntry entry) async {
+    final list = List<HistoryEntry>.from(_logsByUid[uid] ?? const [])
+      ..insert(0, entry);
+    _logsByUid[uid] = list;
+    _logsTick.add(null);
+  }
+
+  @override
+  Future<void> deleteUserLog(String uid, String logId) async {
+    final list = List<HistoryEntry>.from(_logsByUid[uid] ?? const [])
+      ..removeWhere((e) => e.id == logId);
+    _logsByUid[uid] = list;
+    _logsTick.add(null);
+  }
+}
+
+class FakeFcmService implements PushNotificationService {
+  FakeFcmService({this.fakeToken = 'fcm_test_token_1234567890'});
+
+  final String? fakeToken;
+  final StreamController<FcmNotificationEvent> _notifController =
+      StreamController<FcmNotificationEvent>.broadcast();
+  final StreamController<String> _tokenController =
+      StreamController<String>.broadcast();
+  FcmNotificationEvent? _last;
+
+  @override
+  Stream<FcmNotificationEvent> get onNotification => _notifController.stream;
+
+  @override
+  Stream<String> get onTokenRefresh => _tokenController.stream;
+
+  @override
+  String? get currentToken => fakeToken;
+
+  @override
+  String get permissionStatus => 'Diizinkan';
+
+  @override
+  String? get errorMessage => null;
+
+  @override
+  FcmNotificationEvent? get lastNotification => _last;
+
+  @override
+  Future<void> initialize() async {}
+
+  void emitNotification(FcmNotificationEvent event) {
+    _last = event;
+    _notifController.add(event);
+  }
+
+  @override
+  Future<void> dispose() async {
+    await _notifController.close();
+    await _tokenController.close();
+  }
+}
+
 void main() {
   group('Model parsing & light classification', () {
     test('SensorData.fromMap parses valid and null values safely', () {
@@ -348,79 +508,91 @@ void main() {
   });
 
   group('Provider state management', () {
-    test('AuthProvider manages sign in, demo mode, and sign out', () async {
-      final auth = AuthProvider();
-      expect(auth.isAuthenticated, isFalse);
+    test(
+      'AuthProvider manages email/password sign in, register, and sign out',
+      () async {
+        final auth = AuthProvider(authService: FakeAuthService());
+        expect(auth.isAuthenticated, isFalse);
 
-      final invalid = await auth.signIn(email: 'invalid', password: '123');
-      expect(invalid, isFalse);
-      expect(auth.errorMessage, isNotNull);
+        final invalid = await auth.signIn(email: 'invalid', password: '123');
+        expect(invalid, isFalse);
+        expect(auth.errorMessage, isNotNull);
 
-      final valid = await auth.signIn(
-        email: 'mahasiswa@kampus.ac.id',
-        password: 'password123',
-      );
-      expect(valid, isTrue);
-      expect(auth.isAuthenticated, isTrue);
-      expect(auth.userEmail, 'mahasiswa@kampus.ac.id');
+        final valid = await auth.signIn(
+          email: 'mahasiswa@kampus.ac.id',
+          password: 'password123',
+        );
+        expect(valid, isTrue);
+        expect(auth.isAuthenticated, isTrue);
+        expect(auth.userEmail, 'mahasiswa@kampus.ac.id');
+        expect(auth.uid, isNotNull);
 
-      await auth.signOut();
-      expect(auth.isAuthenticated, isFalse);
+        await auth.signOut();
+        expect(auth.isAuthenticated, isFalse);
+        expect(auth.uid, isNull);
 
-      auth.signInDemo();
-      expect(auth.isAuthenticated, isTrue);
-      expect(auth.userEmail, 'demo@ambajaya.local');
-    });
+        final regOk = await auth.register(
+          email: 'baru@kampus.ac.id',
+          password: 'password123',
+        );
+        expect(regOk, isTrue);
+        expect(auth.isAuthenticated, isTrue);
+        expect(auth.userEmail, 'baru@kampus.ac.id');
+      },
+    );
 
-    test('SmartRoomProvider updates mode, buzzer, and settings via services',
-        () async {
-      final now = DateTime.now();
-      final dataService = FakeRoomDataService(
-        SmartRoomState(
-          sensors: SensorData(
-            temperature: 28.0,
-            humidity: 60.0,
-            irDetected: false,
-            ldrValue: 1800,
-            lastUpdate: now.millisecondsSinceEpoch,
+    test(
+      'SmartRoomProvider updates mode, buzzer, and settings via services',
+      () async {
+        final now = DateTime.now();
+        final dataService = FakeRoomDataService(
+          SmartRoomState(
+            sensors: SensorData(
+              temperature: 28.0,
+              humidity: 60.0,
+              irDetected: false,
+              ldrValue: 1800,
+              lastUpdate: now.millisecondsSinceEpoch,
+            ),
+            control: const ControlData(buzzer: false, mode: RoomMode.automatic),
+            settings: const RoomSettings.defaults(),
+            espStatus: EspConnectionStatus.online,
+            lastObservedUpdateAt: now,
+            isLoading: false,
+            isFirebaseConnected: true,
           ),
-          control: const ControlData(buzzer: false, mode: RoomMode.automatic),
-          settings: const RoomSettings.defaults(),
-          espStatus: EspConnectionStatus.online,
-          lastObservedUpdateAt: now,
-          isLoading: false,
-          isFirebaseConnected: true,
-        ),
-      );
-      final historyService = FakeRoomHistoryService(const []);
-      final provider = SmartRoomProvider(
-        dataService: dataService,
-        historyService: historyService,
-        localDb: FakeLocalDatabaseStore(),
-        preferencesStore: FakePreferencesStore(),
-      );
-      await provider.initialize();
+        );
+        final historyService = FakeRoomHistoryService(const []);
+        final provider = SmartRoomProvider(
+          dataService: dataService,
+          historyService: historyService,
+          firestoreService: FakeFirestoreService(),
+          fcmService: FakeFcmService(),
+          localDb: FakeLocalDatabaseStore(),
+          preferencesStore: FakePreferencesStore(),
+        );
+        await provider.initialize();
 
-      final modeRes = await provider.setMode(RoomMode.manual);
-      expect(modeRes.success, isTrue);
-      expect(provider.roomState.control?.mode, RoomMode.manual);
+        final modeRes = await provider.setMode(RoomMode.manual);
+        expect(modeRes.success, isTrue);
+        expect(provider.roomState.control?.mode, RoomMode.manual);
 
-      final buzzerRes = await provider.setBuzzer(true);
-      expect(buzzerRes.success, isTrue);
-      expect(provider.roomState.control?.buzzer, isTrue);
+        final buzzerRes = await provider.setBuzzer(true);
+        expect(buzzerRes.success, isTrue);
+        expect(provider.roomState.control?.buzzer, isTrue);
 
-      final saveRes = await provider.updateLdrLimit(1900);
-      expect(saveRes.success, isTrue);
-      expect(provider.roomState.settings.ldrLimit, 1900);
-      expect(provider.historyEntries, isNotEmpty);
+        final saveRes = await provider.updateLdrLimit(1900);
+        expect(saveRes.success, isTrue);
+        expect(provider.roomState.settings.ldrLimit, 1900);
+        expect(provider.historyEntries, isNotEmpty);
 
-      provider.dispose();
-      await dataService.dispose();
-      await historyService.dispose();
-    });
+        provider.dispose();
+        await dataService.dispose();
+        await historyService.dispose();
+      },
+    );
 
-    test('SmartRoomProvider loads offline SQLite cache and syncs pending edits when online',
-        () async {
+    test('SmartRoomProvider loads offline SQLite cache and syncs pending edits when online', () async {
       final now = DateTime.now();
       final fakeDb = FakeLocalDatabaseStore();
       await fakeDb.upsertSensorCache(
@@ -450,6 +622,8 @@ void main() {
       final provider = SmartRoomProvider(
         dataService: dataService,
         historyService: historyService,
+        firestoreService: FakeFirestoreService(),
+        fcmService: FakeFcmService(),
         localDb: fakeDb,
         preferencesStore: FakePreferencesStore(),
       );
@@ -494,32 +668,33 @@ void main() {
   });
 
   group('Local Storage (shared_preferences & SQLite)', () {
-    test('PreferencesService persists city, temperature unit, and alert flag',
-        () async {
-      SharedPreferences.setMockInitialValues({});
-      final prefsService = PreferencesService();
+    test(
+      'PreferencesService persists city, temperature unit, and alert flag',
+      () async {
+        SharedPreferences.setMockInitialValues({});
+        final prefsService = PreferencesService();
 
-      final initial = await prefsService.load();
-      expect(initial.weatherCity, 'Jakarta');
-      expect(initial.temperatureUnit, TemperatureUnit.celsius);
-      expect(initial.alertsEnabled, isTrue);
+        final initial = await prefsService.load();
+        expect(initial.weatherCity, 'Jakarta');
+        expect(initial.temperatureUnit, TemperatureUnit.celsius);
+        expect(initial.alertsEnabled, isTrue);
 
-      await prefsService.setWeatherCity('Bandung');
-      await prefsService.setTemperatureUnit(TemperatureUnit.fahrenheit);
-      await prefsService.setAlertsEnabled(false);
+        await prefsService.setWeatherCity('Bandung');
+        await prefsService.setTemperatureUnit(TemperatureUnit.fahrenheit);
+        await prefsService.setAlertsEnabled(false);
 
-      final updated = await prefsService.load();
-      expect(updated.weatherCity, 'Bandung');
-      expect(updated.temperatureUnit, TemperatureUnit.fahrenheit);
-      expect(updated.alertsEnabled, isFalse);
-      expect(
-        updated.temperatureUnit.convertFromCelsius(25.0),
-        closeTo(77.0, 0.01),
-      );
-    });
+        final updated = await prefsService.load();
+        expect(updated.weatherCity, 'Bandung');
+        expect(updated.temperatureUnit, TemperatureUnit.fahrenheit);
+        expect(updated.alertsEnabled, isFalse);
+        expect(
+          updated.temperatureUnit.convertFromCelsius(25.0),
+          closeTo(77.0, 0.01),
+        );
+      },
+    );
 
-    test('LocalDatabaseHelper performs CRUD with parameterized queries on 2 tables',
-        () async {
+    test('LocalDatabaseHelper performs CRUD with parameterized queries on 2 tables', () async {
       sqfliteFfiInit();
       final db = LocalDatabaseHelper(
         databaseFactoryOverride: databaseFactoryFfi,
@@ -591,10 +766,10 @@ void main() {
   });
 
   group('REST API models and WeatherApiService', () {
-    test('WeatherModel and RoomReport serialize fromJson and toJson accurately',
-        () {
-      final weather = WeatherModel.fromJson(
-        {
+    test(
+      'WeatherModel and RoomReport serialize fromJson and toJson accurately',
+      () {
+        final weather = WeatherModel.fromJson({
           'latitude': -6.2,
           'longitude': 106.8,
           'current': {
@@ -602,29 +777,27 @@ void main() {
             'relative_humidity_2m': 84,
             'weather_code': 3,
           },
-        },
-        locationName: 'Jakarta',
-      );
-      expect(weather.outdoorTemp, 27.4);
-      expect(weather.outdoorHumidity, 84);
-      expect(weather.weatherLabel, 'Berawan');
-      expect(weather.toJson()['location_name'], 'Jakarta');
+        }, locationName: 'Jakarta');
+        expect(weather.outdoorTemp, 27.4);
+        expect(weather.outdoorHumidity, 84);
+        expect(weather.weatherLabel, 'Berawan');
+        expect(weather.toJson()['location_name'], 'Jakarta');
 
-      const req = RoomReportRequest(
-        title: 'Laporan Uji',
-        body: 'Suhu normal',
-        userId: 1,
-        indoorTemp: 28.0,
-        outdoorTemp: 27.4,
-        locationName: 'Jakarta',
-      );
-      final roundTrip = RoomReportRequest.fromJson(req.toJson());
-      expect(roundTrip.title, 'Laporan Uji');
-      expect(roundTrip.indoorTemp, 28.0);
-    });
+        const req = RoomReportRequest(
+          title: 'Laporan Uji',
+          body: 'Suhu normal',
+          userId: 1,
+          indoorTemp: 28.0,
+          outdoorTemp: 27.4,
+          locationName: 'Jakarta',
+        );
+        final roundTrip = RoomReportRequest.fromJson(req.toJson());
+        expect(roundTrip.title, 'Laporan Uji');
+        expect(roundTrip.indoorTemp, 28.0);
+      },
+    );
 
-    test('WeatherApiService handles GET success, empty, server error, timeout, and POST',
-        () async {
+    test('WeatherApiService handles GET success, empty, server error, timeout, and POST', () async {
       final successClient = MockClient((request) async {
         if (request.method == 'GET') {
           return http.Response(
@@ -733,8 +906,11 @@ void main() {
 
         await tester.pumpWidget(
           SmartRoomApp(
+            authService: FakeAuthService(),
             dataService: dataService,
             historyService: historyService,
+            firestoreService: FakeFirestoreService(),
+            fcmService: FakeFcmService(),
             weatherService: FakeWeatherService(),
             localDb: FakeLocalDatabaseStore(),
             preferencesStore: FakePreferencesStore(),
@@ -776,8 +952,11 @@ void main() {
 
         await tester.pumpWidget(
           SmartRoomApp(
+            authService: FakeAuthService(),
             dataService: dataService,
             historyService: historyService,
+            firestoreService: FakeFirestoreService(),
+            fcmService: FakeFcmService(),
             weatherService: FakeWeatherService(),
             localDb: FakeLocalDatabaseStore(),
             preferencesStore: FakePreferencesStore(),
@@ -840,8 +1019,11 @@ void main() {
 
       await tester.pumpWidget(
         SmartRoomApp(
+          authService: FakeAuthService(),
           dataService: dataService,
           historyService: historyService,
+          firestoreService: FakeFirestoreService(),
+          fcmService: FakeFcmService(),
           weatherService: FakeWeatherService(),
           localDb: FakeLocalDatabaseStore(),
           preferencesStore: FakePreferencesStore(),
@@ -893,8 +1075,11 @@ void main() {
 
         await tester.pumpWidget(
           SmartRoomApp(
+            authService: FakeAuthService(),
             dataService: dataService,
             historyService: historyService,
+            firestoreService: FakeFirestoreService(),
+            fcmService: FakeFcmService(),
             weatherService: FakeWeatherService(),
             localDb: FakeLocalDatabaseStore(),
             preferencesStore: FakePreferencesStore(),
@@ -903,8 +1088,16 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('Masuk ke Akun'), findsOneWidget);
-        await tester.ensureVisible(find.text('Masuk Cepat (Mode Demo)'));
-        await tester.tap(find.text('Masuk Cepat (Mode Demo)'));
+        await tester.enterText(
+          find.widgetWithText(TextFormField, 'Email'),
+          'mahasiswa@kampus.ac.id',
+        );
+        await tester.enterText(
+          find.widgetWithText(TextFormField, 'Kata Sandi'),
+          'password123',
+        );
+        await tester.ensureVisible(find.text('Masuk'));
+        await tester.tap(find.text('Masuk'));
         await tester.pumpAndSettle();
 
         expect(find.text('Suhu Ruangan'), findsOneWidget);
@@ -927,10 +1120,7 @@ void main() {
           200,
           scrollable: find.byType(Scrollable).last,
         );
-        await tester.drag(
-          find.byType(Scrollable).last,
-          const Offset(0, -120),
-        );
+        await tester.drag(find.byType(Scrollable).last, const Offset(0, -120));
         await tester.pumpAndSettle();
         await tester.tap(find.text('Keluar'));
         await tester.pumpAndSettle();
@@ -965,8 +1155,11 @@ void main() {
 
         await tester.pumpWidget(
           SmartRoomApp(
+            authService: FakeAuthService(),
             dataService: dataService,
             historyService: historyService,
+            firestoreService: FakeFirestoreService(),
+            fcmService: FakeFcmService(),
             weatherService: weatherService,
             localDb: FakeLocalDatabaseStore(),
             preferencesStore: FakePreferencesStore(),
@@ -1044,8 +1237,11 @@ void main() {
 
         await tester.pumpWidget(
           SmartRoomApp(
+            authService: FakeAuthService(),
             dataService: dataService,
             historyService: FakeRoomHistoryService(const []),
+            firestoreService: FakeFirestoreService(),
+            fcmService: FakeFcmService(),
             weatherService: FakeWeatherService(),
             localDb: FakeLocalDatabaseStore(),
             preferencesStore: prefsStore,
@@ -1071,6 +1267,94 @@ void main() {
         await tester.tap(find.text('Dashboard'));
         await tester.pumpAndSettle();
         expect(find.text('77.0'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'SettingsPage supports Cloud Firestore per-user CRUD via StreamBuilder and displays FCM notifications',
+      (WidgetTester tester) async {
+        final now = DateTime.now();
+        final dataService = FakeRoomDataService(
+          SmartRoomState(
+            sensors: SensorData(
+              temperature: 30.5,
+              humidity: 66.0,
+              irDetected: true,
+              ldrValue: 1700,
+              lastUpdate: now.millisecondsSinceEpoch,
+            ),
+            control: const ControlData(buzzer: true, mode: RoomMode.automatic),
+            settings: const RoomSettings.defaults(),
+            espStatus: EspConnectionStatus.online,
+            lastObservedUpdateAt: now,
+            isLoading: false,
+            isFirebaseConnected: true,
+          ),
+        );
+        final firestoreService = FakeFirestoreService();
+        final fcmService = FakeFcmService();
+
+        await tester.pumpWidget(
+          SmartRoomApp(
+            authService: FakeAuthService(),
+            dataService: dataService,
+            historyService: FakeRoomHistoryService(const []),
+            firestoreService: firestoreService,
+            fcmService: fcmService,
+            weatherService: FakeWeatherService(),
+            localDb: FakeLocalDatabaseStore(),
+            preferencesStore: FakePreferencesStore(),
+            initialAuthenticated: true,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          firestoreService.profiles['test_uid_1']?['fcmToken'],
+          'fcm_test_token_1234567890',
+        );
+
+        fcmService.emitNotification(
+          FcmNotificationEvent(
+            title: 'Peringatan Suhu',
+            body: 'Suhu ruangan melewati batas.',
+            deliveryState: FcmDeliveryState.foreground,
+            receivedAt: now,
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.textContaining('Peringatan Suhu'), findsOneWidget);
+
+        await tester.tap(find.text('Batas'));
+        await tester.pumpAndSettle();
+
+        await tester.scrollUntilVisible(
+          find.text('Perangkat Cloud Firestore'),
+          200,
+          scrollable: find.byType(Scrollable).last,
+        );
+        await tester.tap(find.text('Tambah'));
+        await tester.pumpAndSettle();
+
+        await tester.enterText(
+          find.widgetWithText(TextField, 'Nama Perangkat'),
+          'ESP32 Lab 1',
+        );
+        await tester.tap(find.text('Simpan'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('ESP32 Lab 1'), findsOneWidget);
+
+        await tester.tap(find.byTooltip('Hapus Perangkat'));
+        await tester.pumpAndSettle();
+        expect(find.text('ESP32 Lab 1'), findsNothing);
+
+        await tester.scrollUntilVisible(
+          find.text('Notifikasi FCM'),
+          200,
+          scrollable: find.byType(Scrollable).last,
+        );
+        expect(find.text('Diizinkan'), findsOneWidget);
       },
     );
   });

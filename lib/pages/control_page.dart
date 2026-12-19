@@ -132,7 +132,7 @@ class _ModeSelectorCard extends StatelessWidget {
                 Expanded(
                   child: _ModeOptionTile(
                     title: 'Otomatis',
-                    subtitle: 'Ikuti batas sensor',
+                    subtitle: 'Ikuti sensor IR FC-51',
                     icon: Icons.auto_awesome_rounded,
                     selected: currentMode == RoomMode.automatic,
                     enabled: enabled,

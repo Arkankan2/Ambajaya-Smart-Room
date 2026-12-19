@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+
 import '../models/sensor_model.dart';
+import '../services/fcm_service.dart';
+import '../services/firestore_service.dart';
 import '../state/auth_provider.dart';
 import '../state/smart_room_provider.dart';
 import '../storage/preferences_service.dart';
@@ -8,7 +12,7 @@ import '../utils/app_theme.dart';
 import '../utils/constants.dart';
 import '../widgets/status_indicator.dart';
 
-/// Halaman Pengaturan Ambang Batas & Sesi Akun yang ringkas.
+/// Halaman Pengaturan Ambang Batas, Preferensi, Cloud Firestore Per-Pengguna, FCM, dan Akun.
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
 
@@ -52,19 +56,12 @@ class _SettingsPageState extends State<SettingsPage> {
       humidityLimit: double.parse(_humidityLimit.toStringAsFixed(1)),
       ldrLimit: _ldrLimit,
     );
-    final result = await context.read<SmartRoomProvider>().saveSettings(updated);
+    final result = await context.read<SmartRoomProvider>().saveSettings(
+      updated,
+    );
     if (!mounted) return;
     setState(() => _hasLocalEdits = false);
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(result.message),
-          backgroundColor:
-              result.success ? AppTheme.navyPrimary : AppTheme.statusDanger,
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+    _showSnack(result.message, isError: !result.success);
   }
 
   void _resetDefaults() {
@@ -76,13 +73,72 @@ class _SettingsPageState extends State<SettingsPage> {
     });
   }
 
+  Future<void> _showDeviceFormDialog({UserDeviceRecord? existing}) async {
+    final deviceId =
+        existing?.id ?? 'device_${DateTime.now().millisecondsSinceEpoch}';
+
+    final result = await showDialog<({String name, String location})>(
+      context: context,
+      builder: (_) => _DeviceFormDialog(
+        initialName: existing?.name ?? 'ESP32 SmartRoom',
+        initialLocation: existing?.location ?? 'Lab Komputer',
+        isEditing: existing != null,
+      ),
+    );
+
+    if (result != null && mounted) {
+      final res = await context
+          .read<SmartRoomProvider>()
+          .saveUserDeviceToFirestore(
+            deviceId: deviceId,
+            name: result.name,
+            location: result.location,
+          );
+      if (mounted) {
+        _showSnack(res.message, isError: !res.success);
+      }
+    }
+  }
+
+  Future<void> _deleteDevice(String deviceId) async {
+    final res = await context
+        .read<SmartRoomProvider>()
+        .deleteUserDeviceFromFirestore(deviceId);
+    if (mounted) {
+      _showSnack(res.message, isError: !res.success);
+    }
+  }
+
+  Future<void> _copyFcmToken(String token) async {
+    await Clipboard.setData(ClipboardData(text: token));
+    if (mounted) {
+      _showSnack('Token FCM disalin ke clipboard.');
+    }
+  }
+
+  void _showSnack(String message, {bool isError = false}) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(message),
+          backgroundColor: isError
+              ? AppTheme.statusDanger
+              : AppTheme.navyPrimary,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+  }
+
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<SmartRoomProvider>();
     final state = provider.roomState;
     final isSaving = provider.isSavingSettings;
-    final userEmail =
-        context.select<AuthProvider, String?>((auth) => auth.userEmail);
+    final userEmail = context.select<AuthProvider, String?>(
+      (auth) => auth.userEmail,
+    );
+    final uid = context.select<AuthProvider, String?>((auth) => auth.uid);
     final canSave = !isSaving && state.errorMessage == null;
 
     return ListView(
@@ -96,7 +152,7 @@ class _SettingsPageState extends State<SettingsPage> {
           icon: Icons.thermostat_rounded,
           accentColor: AppTheme.statusDanger,
           title: 'Batas Suhu',
-          subtitle: 'Aktif saat suhu >= batas',
+          subtitle: 'Tercatat saat suhu >= batas',
           valueLabel: '${_temperatureLimit.toStringAsFixed(1)} °C',
           value: _temperatureLimit,
           min: 15,
@@ -114,7 +170,7 @@ class _SettingsPageState extends State<SettingsPage> {
           icon: Icons.water_drop_rounded,
           accentColor: const Color(0xFF0284C7),
           title: 'Batas Kelembapan',
-          subtitle: 'Aktif saat kelembapan >= batas',
+          subtitle: 'Tercatat saat kelembapan >= batas',
           valueLabel: '${_humidityLimit.toStringAsFixed(1)} %',
           value: _humidityLimit,
           min: 20,
@@ -169,9 +225,7 @@ class _SettingsPageState extends State<SettingsPage> {
                         ),
                       )
                     : const Icon(Icons.save_rounded),
-                label: Text(
-                  isSaving ? 'Menyimpan...' : 'Simpan ke Firebase',
-                ),
+                label: Text(isSaving ? 'Menyimpan...' : 'Simpan ke Firebase'),
               ),
             ),
           ],
@@ -185,11 +239,99 @@ class _SettingsPageState extends State<SettingsPage> {
               context.read<SmartRoomProvider>().setAlertsEnabled(enabled),
         ),
         const SizedBox(height: 12),
+        _FirestoreDevicesCard(
+          uid: uid,
+          streamFactory: () =>
+              context.read<SmartRoomProvider>().watchUserDevices(),
+          onAddDevice: () => _showDeviceFormDialog(),
+          onEditDevice: (device) => _showDeviceFormDialog(existing: device),
+          onDeleteDevice: _deleteDevice,
+        ),
+        const SizedBox(height: 12),
+        _FcmStatusCard(
+          permissionStatus: provider.fcmPermissionStatus,
+          errorMessage: provider.fcmErrorMessage,
+          token: provider.fcmToken,
+          lastNotification: provider.lastFcmNotification,
+          onCopyToken: provider.fcmToken != null
+              ? () => _copyFcmToken(provider.fcmToken!)
+              : null,
+        ),
+        const SizedBox(height: 12),
         const _HardwarePinInfoCard(),
         const SizedBox(height: 12),
         _AccountSessionCard(
-          userEmail: userEmail ?? 'demo@ambajaya.local',
+          userEmail: userEmail ?? '-',
+          uid: uid ?? '-',
           onSignOut: () => context.read<AuthProvider>().signOut(),
+        ),
+      ],
+    );
+  }
+}
+
+class _DeviceFormDialog extends StatefulWidget {
+  const _DeviceFormDialog({
+    required this.initialName,
+    required this.initialLocation,
+    required this.isEditing,
+  });
+
+  final String initialName;
+  final String initialLocation;
+  final bool isEditing;
+
+  @override
+  State<_DeviceFormDialog> createState() => _DeviceFormDialogState();
+}
+
+class _DeviceFormDialogState extends State<_DeviceFormDialog> {
+  late final TextEditingController _nameController;
+  late final TextEditingController _locationController;
+
+  @override
+  void initState() {
+    super.initState();
+    _nameController = TextEditingController(text: widget.initialName);
+    _locationController = TextEditingController(text: widget.initialLocation);
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _locationController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(widget.isEditing ? 'Edit Perangkat' : 'Tambah Perangkat'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextField(
+            controller: _nameController,
+            decoration: const InputDecoration(labelText: 'Nama Perangkat'),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _locationController,
+            decoration: const InputDecoration(labelText: 'Lokasi Ruangan'),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Batal'),
+        ),
+        ElevatedButton(
+          onPressed: () => Navigator.of(context).pop((
+            name: _nameController.text,
+            location: _locationController.text,
+          )),
+          child: const Text('Simpan'),
         ),
       ],
     );
@@ -383,6 +525,292 @@ class _PreferencesCard extends StatelessWidget {
   }
 }
 
+class _FirestoreDevicesCard extends StatefulWidget {
+  const _FirestoreDevicesCard({
+    required this.uid,
+    required this.streamFactory,
+    required this.onAddDevice,
+    required this.onEditDevice,
+    required this.onDeleteDevice,
+  });
+
+  final String? uid;
+  final Stream<List<UserDeviceRecord>> Function() streamFactory;
+  final VoidCallback onAddDevice;
+  final ValueChanged<UserDeviceRecord> onEditDevice;
+  final ValueChanged<String> onDeleteDevice;
+
+  @override
+  State<_FirestoreDevicesCard> createState() => _FirestoreDevicesCardState();
+}
+
+class _FirestoreDevicesCardState extends State<_FirestoreDevicesCard> {
+  late Stream<List<UserDeviceRecord>> _devicesStream;
+
+  @override
+  void initState() {
+    super.initState();
+    _devicesStream = widget.streamFactory();
+  }
+
+  @override
+  void didUpdateWidget(covariant _FirestoreDevicesCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.uid != widget.uid) {
+      _devicesStream = widget.streamFactory();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Expanded(
+                  child: Text(
+                    'Perangkat Cloud Firestore',
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w800,
+                      color: AppTheme.navyDark,
+                    ),
+                  ),
+                ),
+                TextButton.icon(
+                  onPressed: widget.uid != null ? widget.onAddDevice : null,
+                  icon: const Icon(Icons.add_rounded, size: 18),
+                  label: const Text('Tambah'),
+                ),
+              ],
+            ),
+            StreamBuilder<List<UserDeviceRecord>>(
+              stream: _devicesStream,
+              builder: (context, snapshot) {
+                if (snapshot.connectionState == ConnectionState.waiting &&
+                    !snapshot.hasData) {
+                  return const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 10),
+                    child: Center(
+                      child: SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                    ),
+                  );
+                }
+                if (snapshot.hasError) {
+                  return Text(
+                    'Gagal membaca Firestore: ${snapshot.error}',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: AppTheme.statusDanger,
+                    ),
+                  );
+                }
+                final devices = snapshot.data ?? const [];
+                if (devices.isEmpty) {
+                  return const Text(
+                    'Belum ada perangkat tersimpan untuk akun ini.',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: AppTheme.textSecondary,
+                    ),
+                  );
+                }
+                return Column(
+                  children: devices.map((device) {
+                    return Container(
+                      margin: const EdgeInsets.only(top: 8),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppTheme.background,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(
+                            Icons.memory_rounded,
+                            size: 20,
+                            color: AppTheme.navyPrimary,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  device.name,
+                                  style: const TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppTheme.textPrimary,
+                                  ),
+                                ),
+                                Text(
+                                  '${device.location} • ${device.espStatus}',
+                                  style: const TextStyle(
+                                    fontSize: 11.5,
+                                    color: AppTheme.textSecondary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          IconButton(
+                            onPressed: () => widget.onEditDevice(device),
+                            tooltip: 'Edit Perangkat',
+                            icon: const Icon(
+                              Icons.edit_outlined,
+                              size: 18,
+                              color: AppTheme.navyPrimary,
+                            ),
+                          ),
+                          IconButton(
+                            onPressed: () => widget.onDeleteDevice(device.id),
+                            tooltip: 'Hapus Perangkat',
+                            icon: const Icon(
+                              Icons.delete_outline_rounded,
+                              size: 18,
+                              color: AppTheme.statusDanger,
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  }).toList(),
+                );
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _FcmStatusCard extends StatelessWidget {
+  const _FcmStatusCard({
+    required this.permissionStatus,
+    this.errorMessage,
+    required this.token,
+    required this.lastNotification,
+    this.onCopyToken,
+  });
+
+  final String permissionStatus;
+  final String? errorMessage;
+  final String? token;
+  final FcmNotificationEvent? lastNotification;
+  final VoidCallback? onCopyToken;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokenPreview = token == null
+        ? 'Belum tersedia'
+        : (token!.length > 24
+              ? '${token!.substring(0, 14)}...${token!.substring(token!.length - 8)}'
+              : token!);
+
+    final tone = permissionStatus == 'Diizinkan'
+        ? IndicatorTone.normal
+        : (permissionStatus == 'Gagal'
+              ? IndicatorTone.danger
+              : IndicatorTone.info);
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    'Notifikasi FCM',
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w800,
+                      color: AppTheme.navyDark,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: StatusIndicator(
+                    label: permissionStatus,
+                    tone: tone,
+                    compact: true,
+                  ),
+                ),
+              ],
+            ),
+            if (errorMessage != null) ...[
+              const SizedBox(height: 6),
+              Text(
+                errorMessage!,
+                style: const TextStyle(
+                  fontSize: 11.5,
+                  color: AppTheme.statusDanger,
+                ),
+              ),
+            ],
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Token: $tokenPreview',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: AppTheme.textSecondary,
+                    ),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                if (onCopyToken != null)
+                  TextButton.icon(
+                    onPressed: onCopyToken,
+                    icon: const Icon(Icons.copy_rounded, size: 16),
+                    label: const Text('Salin'),
+                  ),
+              ],
+            ),
+            if (lastNotification != null) ...[
+              const Divider(height: 14, color: AppTheme.borderSubtle),
+              Text(
+                'Terakhir (${lastNotification!.deliveryState.label}): ${lastNotification!.title}',
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: AppTheme.textPrimary,
+                ),
+              ),
+              Text(
+                lastNotification!.body,
+                style: const TextStyle(
+                  fontSize: 11.5,
+                  color: AppTheme.textSecondary,
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _HardwarePinInfoCard extends StatelessWidget {
   const _HardwarePinInfoCard();
 
@@ -449,10 +877,12 @@ class _PinChip extends StatelessWidget {
 class _AccountSessionCard extends StatelessWidget {
   const _AccountSessionCard({
     required this.userEmail,
+    required this.uid,
     required this.onSignOut,
   });
 
   final String userEmail;
+  final String uid;
   final VoidCallback onSignOut;
 
   @override
@@ -469,14 +899,27 @@ class _AccountSessionCard extends StatelessWidget {
             ),
             const SizedBox(width: 10),
             Expanded(
-              child: Text(
-                userEmail,
-                style: const TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w700,
-                  color: AppTheme.textPrimary,
-                ),
-                overflow: TextOverflow.ellipsis,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    userEmail,
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: AppTheme.textPrimary,
+                    ),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  Text(
+                    'UID: $uid',
+                    style: const TextStyle(
+                      fontSize: 11,
+                      color: AppTheme.textSecondary,
+                    ),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
               ),
             ),
             OutlinedButton.icon(

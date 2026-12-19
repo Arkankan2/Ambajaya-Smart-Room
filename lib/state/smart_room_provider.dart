@@ -1,7 +1,11 @@
 import 'dart:async';
+
 import 'package:flutter/foundation.dart';
+
 import '../models/sensor_model.dart';
+import '../services/fcm_service.dart';
 import '../services/firebase_service.dart';
+import '../services/firestore_service.dart';
 import '../services/history_service.dart';
 import '../storage/local_database_helper.dart';
 import '../storage/preferences_service.dart';
@@ -15,44 +19,63 @@ class ActionResult {
   final String message;
 }
 
-/// State management utama data ruangan, kontrol aktuator, pengaturan ambang batas,
-/// preferensi pengguna, serta cache & sinkronisasi offline-first berbasis [ChangeNotifier].
+/// State management utama data ruangan (RTDB ESP32 + Cloud Firestore per uid),
+/// kontrol aktuator, ambang batas, preferensi lokal, SQLite offline-first, serta FCM.
 class SmartRoomProvider extends ChangeNotifier {
   SmartRoomProvider({
     RoomDataService? dataService,
     RoomHistoryService? historyService,
+    FirestoreRoomService? firestoreService,
+    PushNotificationService? fcmService,
     LocalDatabaseStore? localDb,
     PreferencesStore? preferencesStore,
-  })  : _ownsServices = dataService == null,
-        _ownsLocalDb = localDb == null,
-        _dataService = dataService ??
-            FirebaseService(
-              databaseUrlOverride: AppConstants.firebaseDatabaseUrl,
-            ),
-        _historyService = historyService ??
-            HistoryService(
-              databaseUrlOverride: AppConstants.firebaseDatabaseUrl,
-            ),
-        _localDb = localDb ?? LocalDatabaseHelper(),
-        _preferencesStore = preferencesStore ?? PreferencesService() {
+  }) : _ownsServices = dataService == null,
+       _ownsLocalDb = localDb == null,
+       _ownsFcm = fcmService == null,
+       _dataService =
+           dataService ??
+           FirebaseService(
+             databaseUrlOverride: AppConstants.firebaseDatabaseUrl,
+           ),
+       _historyService =
+           historyService ??
+           HistoryService(
+             databaseUrlOverride: AppConstants.firebaseDatabaseUrl,
+           ),
+       _firestoreService = firestoreService ?? FirebaseFirestoreService(),
+       _fcmService = fcmService ?? FcmService(),
+       _localDb = localDb ?? LocalDatabaseHelper(),
+       _preferencesStore = preferencesStore ?? PreferencesService() {
     _roomState = _dataService.currentState;
     _historyEntries = _historyService.currentEntries;
   }
 
   final bool _ownsServices;
   final bool _ownsLocalDb;
+  final bool _ownsFcm;
   final RoomDataService _dataService;
   final RoomHistoryService _historyService;
+  final FirestoreRoomService _firestoreService;
+  final PushNotificationService _fcmService;
   final LocalDatabaseStore _localDb;
   final PreferencesStore _preferencesStore;
 
   StreamSubscription<SmartRoomState>? _stateSubscription;
   StreamSubscription<List<HistoryEntry>>? _historySubscription;
+  StreamSubscription<FcmNotificationEvent>? _fcmNotificationSub;
+  StreamSubscription<String>? _fcmTokenSub;
 
   late SmartRoomState _roomState;
   List<HistoryEntry> _historyEntries = const [];
   List<HistoryEntry> _cloudHistoryEntries = const [];
   UserPreferencesData _preferences = const UserPreferencesData();
+
+  String? _activeUid;
+  String? _activeEmail;
+  String? _fcmToken;
+  String _fcmPermissionStatus = 'Memeriksa...';
+  String? _fcmErrorMessage;
+  FcmNotificationEvent? _lastFcmNotification;
 
   bool _isLoadingHistory = true;
   bool _isUpdatingControl = false;
@@ -67,6 +90,14 @@ class SmartRoomProvider extends ChangeNotifier {
   SmartRoomState get roomState => _roomState;
   List<HistoryEntry> get historyEntries => _historyEntries;
   UserPreferencesData get preferences => _preferences;
+  String? get activeUid => _activeUid;
+  String? get fcmToken => _fcmToken;
+  String get fcmPermissionStatus => _fcmPermissionStatus;
+  String? get fcmErrorMessage => _fcmErrorMessage;
+  FcmNotificationEvent? get lastFcmNotification => _lastFcmNotification;
+  Stream<FcmNotificationEvent> get fcmNotificationStream =>
+      _fcmService.onNotification;
+
   bool get isLoadingHistory => _isLoadingHistory;
   bool get isUpdatingControl => _isUpdatingControl;
   bool get isSavingSettings => _isSavingSettings;
@@ -100,6 +131,7 @@ class SmartRoomProvider extends ChangeNotifier {
       _mergeAndRefreshHistory(persistSyncedToDb: true);
     });
 
+    await _initFcm();
     await _dataService.initialize();
     await _historyService.initialize();
 
@@ -114,12 +146,145 @@ class SmartRoomProvider extends ChangeNotifier {
     }
   }
 
+  Future<void> _initFcm() async {
+    _fcmNotificationSub = _fcmService.onNotification.listen((event) {
+      if (_disposed) return;
+      _lastFcmNotification = event;
+      _safeNotify();
+    });
+
+    _fcmTokenSub = _fcmService.onTokenRefresh.listen((token) {
+      if (_disposed) return;
+      _fcmToken = token;
+      _syncUserProfileToFirestore();
+      _safeNotify();
+    });
+
+    await _fcmService.initialize();
+    if (!_disposed) {
+      _fcmToken = _fcmService.currentToken;
+      _fcmPermissionStatus = _fcmService.permissionStatus;
+      _fcmErrorMessage = _fcmService.errorMessage;
+      _lastFcmNotification ??= _fcmService.lastNotification;
+      _syncUserProfileToFirestore();
+      _safeNotify();
+    }
+  }
+
+  /// Menghubungkan UID dan email pengguna aktif dari [AuthProvider] ke Cloud Firestore.
+  void attachAuthenticatedUser({String? uid, String? email}) {
+    if (_activeUid == uid && _activeEmail == email) return;
+    _activeUid = uid;
+    _activeEmail = email;
+    if (uid != null && uid.isNotEmpty) {
+      _syncUserProfileToFirestore();
+    }
+    _safeNotify();
+  }
+
+  Future<void> _syncUserProfileToFirestore() async {
+    final uid = _activeUid;
+    final email = _activeEmail;
+    if (uid == null || uid.isEmpty || email == null) return;
+    try {
+      await _firestoreService.upsertUserProfile(
+        uid: uid,
+        email: email,
+        fcmToken: _fcmToken,
+        preferredCity: _preferences.weatherCity,
+      );
+    } catch (_) {
+      // Abaikan sementara jika koneksi offline atau Firestore belum diaktifkan.
+    }
+  }
+
+  /// Stream real-time perangkat pengguna di Cloud Firestore untuk `StreamBuilder`.
+  Stream<List<UserDeviceRecord>> watchUserDevices() {
+    final uid = _activeUid;
+    if (uid == null || uid.isEmpty) {
+      return Stream.value(const []);
+    }
+    return _firestoreService.watchUserDevices(uid);
+  }
+
+  /// Stream real-time log kejadian pengguna di Cloud Firestore untuk `StreamBuilder`.
+  Stream<List<HistoryEntry>> watchUserLogs() {
+    final uid = _activeUid;
+    if (uid == null || uid.isEmpty) {
+      return Stream.value(const []);
+    }
+    return _firestoreService.watchUserLogs(uid);
+  }
+
+  Future<ActionResult> saveUserDeviceToFirestore({
+    required String deviceId,
+    required String name,
+    required String location,
+  }) async {
+    final uid = _activeUid;
+    if (uid == null || uid.isEmpty) {
+      return const ActionResult(
+        success: false,
+        message: 'Silakan masuk terlebih dahulu untuk menyimpan ke Firestore.',
+      );
+    }
+
+    try {
+      final record = UserDeviceRecord(
+        id: deviceId,
+        name: name.trim().isEmpty ? 'ESP32 SmartRoom' : name.trim(),
+        location: location.trim().isEmpty ? 'Ruangan Utama' : location.trim(),
+        temperatureLimit: _roomState.settings.temperatureLimit,
+        humidityLimit: _roomState.settings.humidityLimit,
+        ldrLimit: _roomState.settings.ldrLimit,
+        lastTemperature: _roomState.sensors?.temperature,
+        lastHumidity: _roomState.sensors?.humidity,
+        lastLdr: _roomState.sensors?.ldrValue,
+        irDetected: _roomState.sensors?.irDetected ?? false,
+        buzzer: _roomState.control?.buzzer ?? false,
+        mode: _roomState.control?.mode.firebaseValue ?? 'automatic',
+        espStatus: _roomState.espStatus.label,
+        updatedAtMs: DateTime.now().millisecondsSinceEpoch,
+      );
+      await _firestoreService.saveUserDevice(uid, record);
+      return const ActionResult(
+        success: true,
+        message: 'Data perangkat disimpan ke Cloud Firestore.',
+      );
+    } catch (e) {
+      return ActionResult(
+        success: false,
+        message: 'Gagal menyimpan ke Firestore: $e',
+      );
+    }
+  }
+
+  Future<ActionResult> deleteUserDeviceFromFirestore(String deviceId) async {
+    final uid = _activeUid;
+    if (uid == null || uid.isEmpty) {
+      return const ActionResult(
+        success: false,
+        message: 'Pengguna belum terautentikasi.',
+      );
+    }
+    try {
+      await _firestoreService.deleteUserDevice(uid, deviceId);
+      return const ActionResult(
+        success: true,
+        message: 'Perangkat dihapus dari Cloud Firestore.',
+      );
+    } catch (e) {
+      return ActionResult(
+        success: false,
+        message: 'Gagal menghapus perangkat: $e',
+      );
+    }
+  }
+
   Future<void> _loadInitialPreferencesAndCache() async {
     try {
       _preferences = await _preferencesStore.load();
-    } catch (_) {
-      // Abaikan jika preferences belum tersedia di lingkungan pengujian tertentu.
-    }
+    } catch (_) {}
 
     try {
       await _localDb.initialize();
@@ -139,24 +304,21 @@ class SmartRoomProvider extends ChangeNotifier {
           control: cached.toControlData(),
           settings: cached.settings,
           espStatus: EspConnectionStatus.offline,
-          lastObservedUpdateAt:
-              DateTime.fromMillisecondsSinceEpoch(cached.updatedAtMs),
+          lastObservedUpdateAt: DateTime.fromMillisecondsSinceEpoch(
+            cached.updatedAtMs,
+          ),
           isLoading: false,
           isFirebaseConnected: _roomState.isFirebaseConnected,
           isCachedOffline: true,
         );
       }
       _safeNotify();
-    } catch (_) {
-      // Abaikan kegagalan inisialisasi SQLite jika belum tersedia.
-    }
+    } catch (_) {}
   }
 
   void _onDataServiceState(SmartRoomState incoming) {
     final prevState = _roomState;
 
-    // Pola offline-first: pertahankan cache lokal jika cloud belum mengirim data
-    // atau sedang error/offline.
     SmartRoomState effectiveState = incoming;
     if ((incoming.sensors == null && incoming.control == null) &&
         prevState.sensors != null) {
@@ -175,7 +337,8 @@ class SmartRoomProvider extends ChangeNotifier {
       _persistSensorCache(incoming);
     }
 
-    final shouldCheckHistory = effectiveState.sensors != prevState.sensors ||
+    final shouldCheckHistory =
+        effectiveState.sensors != prevState.sensors ||
         effectiveState.control != prevState.control ||
         effectiveState.settings != prevState.settings;
 
@@ -213,9 +376,7 @@ class SmartRoomProvider extends ChangeNotifier {
               .millisecondsSinceEpoch,
         ),
       );
-    } catch (_) {
-      // Cache lokal bersifat best-effort.
-    }
+    } catch (_) {}
   }
 
   Future<void> _mergeAndRefreshHistory({
@@ -224,7 +385,10 @@ class SmartRoomProvider extends ChangeNotifier {
     try {
       if (persistSyncedToDb) {
         for (final entry in _cloudHistoryEntries) {
-          await _localDb.insertOfflineEvent(entry.copyWith(isSynced: true));
+          await _localDb.insertOfflineEvent(
+            entry.copyWith(isSynced: true),
+            uid: _activeUid ?? 'local',
+          );
         }
       }
       final pending = await _localDb.getPendingSyncEvents();
@@ -274,6 +438,7 @@ class SmartRoomProvider extends ChangeNotifier {
       }
 
       final pending = await _localDb.getPendingSyncEvents();
+      final uid = _activeUid;
       for (final entry in pending) {
         await _historyService.logEvent(
           category: entry.category,
@@ -282,6 +447,9 @@ class SmartRoomProvider extends ChangeNotifier {
           description: entry.description,
           source: entry.source,
         );
+        if (uid != null && uid.isNotEmpty) {
+          await _firestoreService.addUserLog(uid, entry);
+        }
         await _localDb.markEventSynced(entry.id);
       }
 
@@ -292,10 +460,7 @@ class SmartRoomProvider extends ChangeNotifier {
         message: 'Data offline berhasil disinkronkan.',
       );
     } catch (e) {
-      return ActionResult(
-        success: false,
-        message: 'Sinkronisasi tertunda: $e',
-      );
+      return ActionResult(success: false, message: 'Sinkronisasi tertunda: $e');
     } finally {
       _isSyncing = false;
       _safeNotify();
@@ -342,10 +507,7 @@ class SmartRoomProvider extends ChangeNotifier {
         message: 'Mode diubah ke ${mode.label}.',
       );
     } catch (e) {
-      return ActionResult(
-        success: false,
-        message: 'Gagal mengubah mode: $e',
-      );
+      return ActionResult(success: false, message: 'Gagal mengubah mode: $e');
     } finally {
       _isUpdatingControl = false;
       _safeNotify();
@@ -394,14 +556,34 @@ class SmartRoomProvider extends ChangeNotifier {
         return await _saveSettingsOffline(settings);
       }
       await _dataService.saveSettings(settings);
+      final logTitle = 'Ambang Batas Diperbarui';
+      final logDesc =
+          'Suhu ${settings.temperatureLimit.toStringAsFixed(1)} °C, Kelembapan ${settings.humidityLimit.toStringAsFixed(1)} %, LDR ${settings.ldrLimit} ADC.';
       await _historyService.logEvent(
         category: HistoryCategory.settings,
         severity: HistorySeverity.info,
-        title: 'Ambang Batas Diperbarui',
-        description:
-            'Suhu ${settings.temperatureLimit.toStringAsFixed(1)} °C, Kelembapan ${settings.humidityLimit.toStringAsFixed(1)} %, LDR ${settings.ldrLimit} ADC.',
+        title: logTitle,
+        description: logDesc,
         source: 'app',
       );
+      final uid = _activeUid;
+      if (uid != null && uid.isNotEmpty) {
+        try {
+          await _firestoreService.addUserLog(
+            uid,
+            HistoryEntry(
+              id: 'fs_${DateTime.now().microsecondsSinceEpoch}',
+              category: HistoryCategory.settings,
+              severity: HistorySeverity.info,
+              title: logTitle,
+              description: logDesc,
+              timestampMs: DateTime.now().millisecondsSinceEpoch,
+              source: 'app',
+              isSynced: true,
+            ),
+          );
+        } catch (_) {}
+      }
       if (_historyService.currentEntries.isNotEmpty) {
         _cloudHistoryEntries = _historyService.currentEntries;
         await _mergeAndRefreshHistory(persistSyncedToDb: true);
@@ -455,7 +637,7 @@ class SmartRoomProvider extends ChangeNotifier {
 
     try {
       await _persistSensorCache(_roomState);
-      await _localDb.insertOfflineEvent(draftEntry);
+      await _localDb.insertOfflineEvent(draftEntry, uid: _activeUid ?? 'local');
       final pending = await _localDb.getPendingSyncEvents();
       _pendingSyncCount = pending.length;
       await _mergeAndRefreshHistory(persistSyncedToDb: false);
@@ -505,12 +687,17 @@ class SmartRoomProvider extends ChangeNotifier {
     _disposed = true;
     _stateSubscription?.cancel();
     _historySubscription?.cancel();
+    _fcmNotificationSub?.cancel();
+    _fcmTokenSub?.cancel();
     if (_ownsServices) {
       _dataService.dispose();
       _historyService.dispose();
     }
     if (_ownsLocalDb) {
       _localDb.close();
+    }
+    if (_ownsFcm) {
+      _fcmService.dispose();
     }
     super.dispose();
   }

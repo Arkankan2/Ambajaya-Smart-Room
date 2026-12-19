@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'auth_gate.dart';
@@ -6,7 +7,10 @@ import 'pages/dashboard_page.dart';
 import 'pages/history_page.dart';
 import 'pages/monitoring_page.dart';
 import 'pages/settings_page.dart';
+import 'services/auth_service.dart';
+import 'services/fcm_service.dart';
 import 'services/firebase_service.dart';
+import 'services/firestore_service.dart';
 import 'services/history_service.dart';
 import 'services/weather_api_service.dart';
 import 'state/auth_provider.dart';
@@ -27,16 +31,22 @@ void main() {
 class SmartRoomApp extends StatelessWidget {
   const SmartRoomApp({
     super.key,
+    this.authService,
     this.dataService,
     this.historyService,
+    this.firestoreService,
+    this.fcmService,
     this.weatherService,
     this.localDb,
     this.preferencesStore,
     this.initialAuthenticated = false,
   });
 
+  final AuthService? authService;
   final RoomDataService? dataService;
   final RoomHistoryService? historyService;
+  final FirestoreRoomService? firestoreService;
+  final PushNotificationService? fcmService;
   final OutdoorWeatherService? weatherService;
   final LocalDatabaseStore? localDb;
   final PreferencesStore? preferencesStore;
@@ -51,16 +61,27 @@ class SmartRoomApp extends StatelessWidget {
       providers: [
         ChangeNotifierProvider<AuthProvider>(
           create: (_) => AuthProvider(
+            authService: authService,
             initialAuthenticated: initialAuthenticated,
           ),
         ),
-        ChangeNotifierProvider<SmartRoomProvider>(
+        ChangeNotifierProxyProvider<AuthProvider, SmartRoomProvider>(
           create: (_) => SmartRoomProvider(
             dataService: dataService,
             historyService: historyService,
+            firestoreService: firestoreService,
+            fcmService: fcmService,
             localDb: sharedLocalDb,
             preferencesStore: sharedPrefs,
           )..initialize(),
+          update: (_, auth, roomProvider) {
+            final target = roomProvider!;
+            target.attachAuthenticatedUser(
+              uid: auth.uid,
+              email: auth.userEmail,
+            );
+            return target;
+          },
         ),
         ChangeNotifierProvider<WeatherProvider>(
           create: (_) => WeatherProvider(
@@ -93,6 +114,7 @@ class SmartRoomHomePage extends StatefulWidget {
 class _SmartRoomHomePageState extends State<SmartRoomHomePage> {
   int _currentIndex = 0;
   final Set<int> _visitedTabs = {0};
+  StreamSubscription<FcmNotificationEvent>? _fcmSub;
 
   static const List<String> _titles = [
     AppConstants.appName,
@@ -101,6 +123,33 @@ class _SmartRoomHomePageState extends State<SmartRoomHomePage> {
     'Riwayat Aktivitas',
     'Pengaturan Batas',
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    final roomProvider = context.read<SmartRoomProvider>();
+    _fcmSub = roomProvider.fcmNotificationStream.listen((event) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              '[${event.deliveryState.label}] ${event.title}: ${event.body}',
+            ),
+            backgroundColor: AppTheme.navyPrimary,
+            behavior: SnackBarBehavior.floating,
+            duration: const Duration(seconds: 5),
+          ),
+        );
+    });
+  }
+
+  @override
+  void dispose() {
+    _fcmSub?.cancel();
+    super.dispose();
+  }
 
   void _selectTab(int index) {
     if (_currentIndex == index) return;

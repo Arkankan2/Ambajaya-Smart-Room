@@ -1,23 +1,49 @@
+import 'dart:async';
 import 'package:flutter/foundation.dart';
+import '../services/auth_service.dart';
 
-/// State management autentikasi pengguna menggunakan [ChangeNotifier].
-/// Pada Tahap 2 mengelola sesi lokal sebelum disambungkan ke Firebase Auth di Tahap 5.
+/// State management autentikasi pengguna menggunakan [ChangeNotifier] dan [AuthService].
+/// Menjaga sesi tetap aktif melalui stream `authStateChanges` untuk [AuthGate].
 class AuthProvider extends ChangeNotifier {
   AuthProvider({
+    AuthService? authService,
     bool initialAuthenticated = false,
     String? initialEmail,
-  })  : _isAuthenticated = initialAuthenticated,
-        _userEmail = initialAuthenticated
-            ? (initialEmail ?? 'demo@ambajaya.local')
-            : null;
+    String? initialUid,
+  })  : _authService = authService ?? FirebaseAuthService(),
+        _listenToAuthStream = authService != null || !initialAuthenticated,
+        _user = initialAuthenticated
+            ? AuthUser(
+                uid: initialUid ?? 'test_uid_1',
+                email: initialEmail ?? 'demo@ambajaya.local',
+              )
+            : null {
+    if (_listenToAuthStream) {
+      _authSubscription = _authService.authStateChanges.listen(
+        (user) {
+          if (_disposed) return;
+          if (_user?.uid != user?.uid || _user?.email != user?.email) {
+            _user = user;
+            _safeNotify();
+          }
+        },
+        onError: (_) {},
+      );
+    }
+  }
 
-  bool _isAuthenticated;
-  String? _userEmail;
+  final AuthService _authService;
+  final bool _listenToAuthStream;
+
+  StreamSubscription<AuthUser?>? _authSubscription;
+  AuthUser? _user;
   bool _isBusy = false;
   String? _errorMessage;
+  bool _disposed = false;
 
-  bool get isAuthenticated => _isAuthenticated;
-  String? get userEmail => _userEmail;
+  bool get isAuthenticated => _user != null;
+  String? get uid => _user?.uid;
+  String? get userEmail => _user?.email;
   bool get isBusy => _isBusy;
   String? get errorMessage => _errorMessage;
 
@@ -25,43 +51,84 @@ class AuthProvider extends ChangeNotifier {
     required String email,
     required String password,
   }) async {
-    _isBusy = true;
-    _errorMessage = null;
-    notifyListeners();
-
     final trimmed = email.trim();
     if (trimmed.isEmpty || !trimmed.contains('@') || password.length < 6) {
-      _isBusy = false;
-      _errorMessage = 'Email atau kata sandi tidak valid.';
-      notifyListeners();
+      _errorMessage = 'Email atau kata sandi tidak valid (minimal 6 karakter).';
+      _safeNotify();
       return false;
     }
 
-    _isAuthenticated = true;
-    _userEmail = trimmed;
-    _isBusy = false;
-    notifyListeners();
-    return true;
+    _isBusy = true;
+    _errorMessage = null;
+    _safeNotify();
+
+    try {
+      _user = await _authService.signInWithEmail(
+        email: trimmed,
+        password: password,
+      );
+      return true;
+    } catch (e) {
+      _errorMessage = e.toString().replaceFirst('Bad state: ', '');
+      return false;
+    } finally {
+      _isBusy = false;
+      _safeNotify();
+    }
   }
 
   Future<bool> register({
     required String email,
     required String password,
-  }) {
-    return signIn(email: email, password: password);
-  }
+  }) async {
+    final trimmed = email.trim();
+    if (trimmed.isEmpty || !trimmed.contains('@') || password.length < 6) {
+      _errorMessage = 'Email atau kata sandi tidak valid (minimal 6 karakter).';
+      _safeNotify();
+      return false;
+    }
 
-  void signInDemo() {
-    _isAuthenticated = true;
-    _userEmail = 'demo@ambajaya.local';
+    _isBusy = true;
     _errorMessage = null;
-    notifyListeners();
+    _safeNotify();
+
+    try {
+      _user = await _authService.registerWithEmail(
+        email: trimmed,
+        password: password,
+      );
+      return true;
+    } catch (e) {
+      _errorMessage = e.toString().replaceFirst('Bad state: ', '');
+      return false;
+    } finally {
+      _isBusy = false;
+      _safeNotify();
+    }
   }
 
   Future<void> signOut() async {
-    _isAuthenticated = false;
-    _userEmail = null;
     _errorMessage = null;
-    notifyListeners();
+    try {
+      if (_listenToAuthStream) {
+        await _authService.signOut();
+      }
+    } finally {
+      _user = null;
+      _safeNotify();
+    }
+  }
+
+  void _safeNotify() {
+    if (!_disposed) {
+      notifyListeners();
+    }
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _authSubscription?.cancel();
+    super.dispose();
   }
 }

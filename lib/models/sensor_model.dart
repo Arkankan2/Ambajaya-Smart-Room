@@ -536,8 +536,8 @@ class DeviceSensorSummary {
           ? SensorHealth.offline
           : (isAlert ? SensorHealth.danger : SensorHealth.normal),
       description: isAlert
-          ? 'Suhu ruangan melewati set point. Pada mode Otomatis, buzzer peringatan akan diaktifkan oleh ESP32.'
-          : 'Suhu ruangan berada di bawah set point yang ditetapkan.',
+          ? 'Suhu ruangan melewati batas pencatatan. Sensor DHT11 hanya mencatat kondisi ruangan.'
+          : 'Suhu ruangan berada di bawah batas pencatatan.',
       technicalNotes:
           'Pembacaan suhu diambil dari sensor digital DHT11 pada ${AppConstants.pinDht11} dan dikirim berkala ke Firebase Realtime Database.',
       progress: hasValue ? (temp / 50.0).clamp(0.0, 1.0) : null,
@@ -628,7 +628,7 @@ class DeviceSensorSummary {
       description: !hasValue
           ? 'Menunggu sinyal pembacaan dari sensor inframerah FC-51.'
           : (detected
-              ? 'Objek terdeteksi di area pantauan dan dicatat ke log aktivitas tanpa diasumsikan sebagai identifikasi manusia.'
+              ? 'Objek terdeteksi oleh FC-51. Pada mode Otomatis, kondisi ini memicu buzzer aktif.'
               : 'Area pantauan sensor FC-51 saat ini bebas objek.'),
       technicalNotes:
           'Sensor FC-51 terhubung ke ${AppConstants.pinFc51} dan mengirimkan sinyal digital status deteksi objek.',

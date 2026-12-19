@@ -5,7 +5,7 @@ import '../utils/app_theme.dart';
 import '../utils/constants.dart';
 import '../widgets/app_logo.dart';
 
-/// Halaman Login & Registrasi yang terhubung ke [AuthProvider].
+/// Halaman Login & Registrasi Firebase Authentication (Email & Kata Sandi).
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
 
@@ -173,21 +173,30 @@ class _LoginPageState extends State<LoginPage> {
                             ),
                           ],
                           const SizedBox(height: 18),
-                          ElevatedButton(
+                          ElevatedButton.icon(
                             onPressed: isBusy ? null : _submit,
-                            child: Text(
-                              _isRegisterMode ? 'Daftar' : 'Masuk',
+                            icon: isBusy
+                                ? const SizedBox(
+                                    width: 17,
+                                    height: 17,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                : Icon(
+                                    _isRegisterMode
+                                        ? Icons.person_add_alt_1_rounded
+                                        : Icons.login_rounded,
+                                    size: 18,
+                                  ),
+                            label: Text(
+                              isBusy
+                                  ? 'Memproses...'
+                                  : (_isRegisterMode ? 'Daftar' : 'Masuk'),
                             ),
                           ),
-                          const SizedBox(height: 10),
-                          OutlinedButton(
-                            onPressed: isBusy
-                                ? null
-                                : () =>
-                                    context.read<AuthProvider>().signInDemo(),
-                            child: const Text('Masuk Cepat (Mode Demo)'),
-                          ),
-                          const SizedBox(height: 6),
+                          const SizedBox(height: 8),
                           TextButton(
                             onPressed: isBusy
                                 ? null
