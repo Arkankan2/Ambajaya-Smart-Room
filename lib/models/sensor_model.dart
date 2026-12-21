@@ -79,15 +79,17 @@ class SensorData {
 
   /// Mengklasifikasikan cahaya menjadi Terang, Redup, atau Gelap
   /// berdasarkan nilai ADC mentah (0–4095) dan batas `ldr_limit`.
+  /// Modul LDR menghasilkan ADC rendah saat terang dan ADC tinggi saat gelap.
   LightCondition? classifyLight(int ldrLimit) {
     final value = ldrValue;
     if (value == null) return null;
-    if (value < ldrLimit) {
+    if (value >= ldrLimit) {
       return LightCondition.dark;
     }
-    final brightThreshold = (ldrLimit + AppConstants.ldrBrightOffset)
-        .clamp(AppConstants.ldrMinAdc, AppConstants.ldrMaxAdc);
-    if (value >= brightThreshold) {
+    final brightThreshold = ldrLimit > AppConstants.ldrBrightOffset
+        ? ldrLimit - AppConstants.ldrBrightOffset
+        : (ldrLimit * 0.5).round();
+    if (value <= brightThreshold) {
       return LightCondition.bright;
     }
     return LightCondition.dim;
@@ -592,12 +594,12 @@ class DeviceSensorSummary {
       pinLabel: AppConstants.pinLdr,
       valueText: ldr != null ? '$ldr' : '--',
       unit: 'ADC',
-      thresholdText: '< ${state.settings.ldrLimit} ADC (Gelap)',
+      thresholdText: '>= ${state.settings.ldrLimit} ADC (Gelap)',
       statusLabel: condition?.label ?? 'Belum Ada Data',
       health: health,
       description: condition == LightCondition.dark
-          ? 'Kondisi ruangan tergolong gelap berdasarkan nilai ADC mentah di bawah ambang batas.'
-          : 'Intensitas cahaya relatif berada di atas batas kondisi gelap.',
+          ? 'Kondisi ruangan tergolong gelap berdasarkan nilai ADC mentah yang mencapai atau melebihi ambang batas.'
+          : 'Intensitas cahaya relatif berada di bawah batas kondisi gelap.',
       technicalNotes:
           'Nilai 0–4095 merupakan pembacaan ADC 12-bit mentah ESP32 pada ${AppConstants.pinLdr} (rata-rata 8 sampel), bukan satuan lux.',
       progress: ldr != null

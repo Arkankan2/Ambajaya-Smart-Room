@@ -188,7 +188,7 @@ class _SettingsPageState extends State<SettingsPage> {
           icon: Icons.light_mode_rounded,
           accentColor: AppTheme.statusWarning,
           title: 'Batas Cahaya LDR',
-          subtitle: 'Gelap jika ADC < batas (tanpa lux)',
+          subtitle: 'Gelap jika ADC >= batas (tanpa lux)',
           valueLabel: '$_ldrLimit ADC',
           value: _ldrLimit.toDouble(),
           min: 200,

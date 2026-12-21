@@ -212,7 +212,7 @@ class DashboardPage extends StatelessWidget {
               ? IndicatorTone.warning
               : (isDim ? IndicatorTone.info : IndicatorTone.normal)),
       footer: Text(
-        'Gelap < ${settings.ldrLimit}',
+        'Gelap >= ${settings.ldrLimit}',
         style: const TextStyle(fontSize: 11.5, color: AppTheme.textSecondary),
       ),
       onTap: () => _openSensorDetail(

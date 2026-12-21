@@ -493,16 +493,16 @@ void main() {
     test('SensorData.classifyLight categorizes Dark, Dim, and Bright', () {
       const limit = 1500;
       expect(
-        const SensorData(ldrValue: 900).classifyLight(limit),
-        LightCondition.dark,
+        const SensorData(ldrValue: 400).classifyLight(limit),
+        LightCondition.bright,
       );
       expect(
-        const SensorData(ldrValue: 1800).classifyLight(limit),
+        const SensorData(ldrValue: 1000).classifyLight(limit),
         LightCondition.dim,
       );
       expect(
-        const SensorData(ldrValue: 3000).classifyLight(limit),
-        LightCondition.bright,
+        const SensorData(ldrValue: 2200).classifyLight(limit),
+        LightCondition.dark,
       );
     });
   });

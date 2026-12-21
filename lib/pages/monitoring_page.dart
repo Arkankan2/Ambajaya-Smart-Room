@@ -504,14 +504,14 @@ class _LdrMonitoringCard extends StatelessWidget {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Text(
-                          '0 (Gelap)',
+                          '0 (Terang)',
                           style: TextStyle(
                             fontSize: 11,
                             color: AppTheme.textSecondary,
                           ),
                         ),
                         Text(
-                          '4095 (Terang)',
+                          '4095 (Gelap)',
                           style: TextStyle(
                             fontSize: 11,
                             color: AppTheme.textSecondary,
@@ -528,7 +528,7 @@ class _LdrMonitoringCard extends StatelessWidget {
                 children: [
                   Expanded(
                     child: Text(
-                      'Batas Gelap: < ${settings.ldrLimit} ADC (tanpa lux)',
+                      'Batas Gelap: >= ${settings.ldrLimit} ADC (tanpa lux)',
                       style: const TextStyle(
                         fontSize: 12,
                         color: AppTheme.textSecondary,
