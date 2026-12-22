@@ -47,6 +47,7 @@ class HistoryService implements RoomHistoryService {
   bool _prevIrDetected = false;
   LightCondition? _prevLightCondition;
   bool _prevBuzzer = false;
+  bool _prevLed = false;
   RoomMode? _prevMode;
 
   // Cooldown per kategori sensor agar osilasi nilai di sekitar batas tidak membanjiri RTDB
@@ -125,6 +126,7 @@ class HistoryService implements RoomHistoryService {
     final irDetected = sensors?.irDetected ?? false;
     final lightCond = state.lightCondition;
     final buzzer = control?.buzzer ?? false;
+    final led = control?.led ?? false;
     final mode = control?.mode;
 
     if (!_hasBaseline) {
@@ -134,6 +136,7 @@ class HistoryService implements RoomHistoryService {
       _prevIrDetected = irDetected;
       _prevLightCondition = lightCond;
       _prevBuzzer = buzzer;
+      _prevLed = led;
       _prevMode = mode;
       return;
     }
@@ -212,6 +215,19 @@ class HistoryService implements RoomHistoryService {
         source: 'control',
       );
       _prevBuzzer = buzzer;
+    }
+
+    if (led != _prevLed) {
+      await logEvent(
+        category: HistoryCategory.led,
+        severity: HistorySeverity.info,
+        title: led ? 'Lampu LED Menyala' : 'Lampu LED Mati',
+        description: led
+            ? 'Lampu LED indikator dinyalakan.'
+            : 'Lampu LED indikator dimatikan.',
+        source: 'control',
+      );
+      _prevLed = led;
     }
 
     if (mode != null && _prevMode != null && mode != _prevMode) {

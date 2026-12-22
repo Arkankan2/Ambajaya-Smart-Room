@@ -22,6 +22,12 @@ class ControlPage extends StatelessWidget {
     _showFeedback(context, result);
   }
 
+  Future<void> _handleLedChanged(BuildContext context, bool active) async {
+    final result = await context.read<SmartRoomProvider>().setLed(active);
+    if (!context.mounted) return;
+    _showFeedback(context, result);
+  }
+
   void _showFeedback(BuildContext context, ActionResult result) {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
@@ -77,6 +83,13 @@ class ControlPage extends StatelessWidget {
               onSwitchToManual: canSendCommand
                   ? () => _handleModeChanged(context, RoomMode.manual)
                   : null,
+            ),
+            const SizedBox(height: 14),
+            _LedControlCard(
+              ledActive: control.led,
+              canControl: canSendCommand,
+              onTurnOn: () => _handleLedChanged(context, true),
+              onTurnOff: () => _handleLedChanged(context, false),
             ),
           ],
         );
@@ -217,7 +230,7 @@ class _ModeOptionTile extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.w800,
-                  color: selected ? Colors.white : AppTheme.textPrimary,
+                  color: selected ? AppTheme.baseWhite : AppTheme.textPrimary,
                 ),
               ),
               const SizedBox(height: 2),
@@ -226,7 +239,7 @@ class _ModeOptionTile extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 11.5,
                   color: selected
-                      ? const Color(0xFFCBD5E1)
+                      ? AppTheme.textOnDarkMuted
                       : AppTheme.textSecondary,
                 ),
               ),
@@ -395,10 +408,10 @@ class _BuzzerControlCard extends StatelessWidget {
                   child: ElevatedButton.icon(
                     onPressed: canControl && !buzzerActive ? onTurnOn : null,
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: AppTheme.statusDanger,
+                      backgroundColor: AppTheme.navyDark,
                       disabledBackgroundColor:
-                          AppTheme.statusDanger.withValues(alpha: 0.25),
-                      foregroundColor: Colors.white,
+                          AppTheme.navyDark.withValues(alpha: 0.22),
+                      foregroundColor: AppTheme.baseWhite,
                     ),
                     icon: const Icon(Icons.notifications_active_rounded),
                     label: const Text('Nyalakan'),
@@ -409,13 +422,160 @@ class _BuzzerControlCard extends StatelessWidget {
                   child: ElevatedButton.icon(
                     onPressed: canControl && buzzerActive ? onTurnOff : null,
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: AppTheme.navyPrimary,
+                      backgroundColor: AppTheme.cyanAccent,
                       disabledBackgroundColor:
-                          AppTheme.navyPrimary.withValues(alpha: 0.22),
-                      foregroundColor: Colors.white,
+                          AppTheme.cyanAccent.withValues(alpha: 0.22),
+                      foregroundColor: AppTheme.baseWhite,
                     ),
                     icon: const Icon(Icons.notifications_off_rounded),
                     label: const Text('Matikan'),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _LedControlCard extends StatelessWidget {
+  const _LedControlCard({
+    required this.ledActive,
+    required this.canControl,
+    required this.onTurnOn,
+    required this.onTurnOff,
+  });
+
+  final bool ledActive;
+  final bool canControl;
+  final VoidCallback onTurnOn;
+  final VoidCallback onTurnOff;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Lampu LED Kecil',
+                      style: TextStyle(
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.w800,
+                        color: AppTheme.navyDark,
+                      ),
+                    ),
+                    Text(
+                      AppConstants.pinLed,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: AppTheme.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+                StatusIndicator(
+                  label: ledActive ? 'Menyala' : 'Mati',
+                  tone: ledActive
+                      ? IndicatorTone.normal
+                      : IndicatorTone.offline,
+                  compact: true,
+                ),
+              ],
+            ),
+            const SizedBox(height: 18),
+            Center(
+              child: AnimatedScale(
+                scale: ledActive ? 1.06 : 1.0,
+                duration: const Duration(milliseconds: 280),
+                curve: Curves.easeOutBack,
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 260),
+                  width: 96,
+                  height: 96,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: (ledActive
+                            ? AppTheme.cyanAccent
+                            : AppTheme.navyPrimary)
+                        .withValues(alpha: ledActive ? 0.16 : 0.08),
+                    border: Border.all(
+                      color: (ledActive
+                              ? AppTheme.cyanAccent
+                              : AppTheme.navyPrimary)
+                          .withValues(alpha: ledActive ? 0.75 : 0.25),
+                      width: 2,
+                    ),
+                  ),
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 220),
+                    transitionBuilder: (child, animation) => ScaleTransition(
+                      scale: animation,
+                      child: FadeTransition(opacity: animation, child: child),
+                    ),
+                    child: Icon(
+                      ledActive
+                          ? Icons.lightbulb_rounded
+                          : Icons.lightbulb_outline_rounded,
+                      key: ValueKey(ledActive),
+                      size: 40,
+                      color: ledActive
+                          ? AppTheme.cyanAccent
+                          : AppTheme.navyPrimary,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            Center(
+              child: Text(
+                ledActive ? 'LED Menyala' : 'LED Padam',
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  color: AppTheme.textPrimary,
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                Expanded(
+                  child: ElevatedButton.icon(
+                    onPressed: canControl && !ledActive ? onTurnOn : null,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppTheme.cyanAccent,
+                      disabledBackgroundColor:
+                          AppTheme.cyanAccent.withValues(alpha: 0.25),
+                      foregroundColor: AppTheme.baseWhite,
+                    ),
+                    icon: const Icon(Icons.lightbulb_rounded),
+                    label: const Text('Hidupkan'),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: ElevatedButton.icon(
+                    onPressed: canControl && ledActive ? onTurnOff : null,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppTheme.navyPrimary,
+                      disabledBackgroundColor:
+                          AppTheme.navyPrimary.withValues(alpha: 0.22),
+                      foregroundColor: AppTheme.baseWhite,
+                    ),
+                    icon: const Icon(Icons.power_settings_new_rounded),
+                    label: const Text('Padamkan'),
                   ),
                 ),
               ],

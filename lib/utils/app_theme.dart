@@ -1,29 +1,40 @@
 import 'package:flutter/material.dart';
 
 /// Tema dashboard IoT profesional untuk Ambajaya SmartRoom.
-/// Dominasi biru tua elegan, putih bersih, dan aksen cyan modern.
+/// Hanya menggunakan 3 base warna utama (Navy Tua, Putih Bersih, dan Cyan),
+/// dengan seluruh turunan permukaan, teks, dan indikator diturunkan dari 3 warna tersebut.
 class AppTheme {
   AppTheme._();
 
-  static const Color navyDark = Color(0xFF071529);
-  static const Color navyPrimary = Color(0xFF0F294A);
-  static const Color navySurface = Color(0xFF163B68);
-  static const Color cyanAccent = Color(0xFF00B4D8);
-  static const Color cyanBright = Color(0xFF38BDF8);
-  static const Color cyanLight = Color(0xFFE0F7FA);
+  // 3 Base Warna Utama Aplikasi
+  static const Color baseNavy = Color(0xFF0A1E3D);
+  static const Color baseWhite = Color(0xFFFFFFFF);
+  static const Color baseCyan = Color(0xFF00B4D8);
 
-  static const Color background = Color(0xFFF1F5FB);
-  static const Color cardBackground = Color(0xFFFFFFFF);
-  static const Color surfaceMuted = Color(0xFFF8FAFC);
-  static const Color borderSubtle = Color(0xFFE2E8F0);
+  // Turunan Navy & Cyan untuk struktur header, kartu gelap, dan tombol
+  static const Color navyDark = baseNavy;
+  static const Color navyPrimary = Color(0xFF0D2B52); // Navy + sedikit Cyan
+  static const Color navySurface = Color(0xFF123866); // Gradasi Navy-Cyan
+  static const Color cyanAccent = baseCyan;
+  static const Color cyanBright = Color(0xFF73D6EA); // Cyan + Putih
+  static const Color cyanLight = Color(0xFFE0F6FA); // Tint Cyan sangat lembut
 
-  static const Color textPrimary = Color(0xFF0F172A);
-  static const Color textSecondary = Color(0xFF64748B);
+  // Turunan Netral dari Putih + Navy
+  static const Color background = Color(0xFFF3F6FA);
+  static const Color cardBackground = baseWhite;
+  static const Color surfaceMuted = Color(0xFFF7F9FC);
+  static const Color borderSubtle = Color(0xFFE2E6EC);
 
-  static const Color statusNormal = Color(0xFF10B981);
-  static const Color statusWarning = Color(0xFFF59E0B);
-  static const Color statusDanger = Color(0xFFEF4444);
-  static const Color statusOffline = Color(0xFF94A3B8);
+  // Hierarki Teks dari Navy + Putih
+  static const Color textPrimary = baseNavy;
+  static const Color textSecondary = Color(0xFF5B687D);
+  static const Color textOnDarkMuted = Color(0xFFC2E8F2);
+
+  // Indikator Status strictly dari 3 base warna (Cyan = normal, Teal-Navy = warning, Navy = alert, Muted Navy = offline)
+  static const Color statusNormal = baseCyan;
+  static const Color statusWarning = Color(0xFF08698A);
+  static const Color statusDanger = baseNavy;
+  static const Color statusOffline = Color(0xFF7A8699);
 
   static List<BoxShadow> get softCardShadow => [
         BoxShadow(
@@ -54,14 +65,14 @@ class AppTheme {
       scaffoldBackgroundColor: background,
       appBarTheme: const AppBarTheme(
         backgroundColor: navyDark,
-        foregroundColor: Colors.white,
+        foregroundColor: baseWhite,
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: false,
         titleTextStyle: TextStyle(
           fontSize: 19,
           fontWeight: FontWeight.w800,
-          color: Colors.white,
+          color: baseWhite,
           letterSpacing: 0.15,
         ),
       ),
@@ -84,7 +95,7 @@ class AppTheme {
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
           backgroundColor: navyPrimary,
-          foregroundColor: Colors.white,
+          foregroundColor: baseWhite,
           elevation: 0,
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
           shape: RoundedRectangleBorder(

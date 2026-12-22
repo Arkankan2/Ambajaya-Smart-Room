@@ -728,7 +728,7 @@ class _OutdoorComparisonCard extends StatelessWidget {
                       selectedColor: AppTheme.navyPrimary,
                       backgroundColor: AppTheme.background,
                       labelStyle: TextStyle(
-                        color: selected ? Colors.white : AppTheme.textPrimary,
+                        color: selected ? AppTheme.baseWhite : AppTheme.textPrimary,
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
                       ),

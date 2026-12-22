@@ -16,6 +16,7 @@ class UserDeviceRecord {
     this.lastLdr,
     this.irDetected = false,
     this.buzzer = false,
+    this.led = false,
     this.mode = 'automatic',
     this.espStatus = 'Menunggu Data',
     required this.updatedAtMs,
@@ -32,6 +33,7 @@ class UserDeviceRecord {
   final int? lastLdr;
   final bool irDetected;
   final bool buzzer;
+  final bool led;
   final String mode;
   final String espStatus;
   final int updatedAtMs;
@@ -49,6 +51,7 @@ class UserDeviceRecord {
       lastLdr: (map['lastLdr'] as num?)?.toInt(),
       irDetected: map['irDetected'] == true,
       buzzer: map['buzzer'] == true,
+      led: map['led'] == true,
       mode: map['mode']?.toString() ?? 'automatic',
       espStatus: map['espStatus']?.toString() ?? 'Menunggu Data',
       updatedAtMs: (map['updatedAtMs'] as num?)?.toInt() ?? 0,
@@ -67,6 +70,7 @@ class UserDeviceRecord {
       'lastLdr': lastLdr,
       'irDetected': irDetected,
       'buzzer': buzzer,
+      'led': led,
       'mode': mode,
       'espStatus': espStatus,
       'updatedAtMs': updatedAtMs,
@@ -84,6 +88,7 @@ class UserDeviceRecord {
     int? lastLdr,
     bool? irDetected,
     bool? buzzer,
+    bool? led,
     String? mode,
     String? espStatus,
     int? updatedAtMs,
@@ -100,6 +105,7 @@ class UserDeviceRecord {
       lastLdr: lastLdr ?? this.lastLdr,
       irDetected: irDetected ?? this.irDetected,
       buzzer: buzzer ?? this.buzzer,
+      led: led ?? this.led,
       mode: mode ?? this.mode,
       espStatus: espStatus ?? this.espStatus,
       updatedAtMs: updatedAtMs ?? this.updatedAtMs,

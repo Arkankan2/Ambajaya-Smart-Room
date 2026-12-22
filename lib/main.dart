@@ -204,8 +204,8 @@ class _SmartRoomHomePageState extends State<SmartRoomHomePage> {
                 selector: (_, provider) => provider.roomState.isFirebaseConnected,
                 builder: (_, isConnected, _) {
                   final toneColor = isConnected
-                      ? AppTheme.statusNormal
-                      : AppTheme.statusWarning;
+                      ? AppTheme.cyanAccent
+                      : AppTheme.textOnDarkMuted;
                   return AnimatedContainer(
                     duration: const Duration(milliseconds: 250),
                     padding: const EdgeInsets.symmetric(
@@ -236,7 +236,7 @@ class _SmartRoomHomePageState extends State<SmartRoomHomePage> {
                           style: const TextStyle(
                             fontSize: 11.5,
                             fontWeight: FontWeight.w700,
-                            color: Colors.white,
+                            color: AppTheme.baseWhite,
                           ),
                         ),
                       ],

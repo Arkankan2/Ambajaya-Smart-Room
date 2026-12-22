@@ -30,11 +30,11 @@ class SensorDetailPage extends StatelessWidget {
   Color get _accentColor {
     switch (summary.health) {
       case SensorHealth.normal:
-        return AppTheme.statusNormal;
+        return AppTheme.cyanAccent;
       case SensorHealth.warning:
         return AppTheme.statusWarning;
       case SensorHealth.danger:
-        return AppTheme.statusDanger;
+        return AppTheme.navyDark;
       case SensorHealth.offline:
         return AppTheme.statusOffline;
       case SensorHealth.info:
@@ -87,7 +87,7 @@ class SensorDetailPage extends StatelessWidget {
                           color: accent.withValues(alpha: 0.2),
                           borderRadius: BorderRadius.circular(12),
                         ),
-                        child: Icon(_icon, color: Colors.white, size: 24),
+                        child: Icon(_icon, color: AppTheme.baseWhite, size: 24),
                       ),
                       const SizedBox(width: 12),
                       Expanded(
@@ -97,7 +97,7 @@ class SensorDetailPage extends StatelessWidget {
                             Text(
                               summary.moduleName,
                               style: const TextStyle(
-                                color: Colors.white,
+                                color: AppTheme.baseWhite,
                                 fontSize: 16,
                                 fontWeight: FontWeight.w800,
                               ),
@@ -105,7 +105,7 @@ class SensorDetailPage extends StatelessWidget {
                             Text(
                               'Pin ESP32: ${summary.pinLabel}',
                               style: const TextStyle(
-                                color: Color(0xFFBAE6FD),
+                                color: AppTheme.textOnDarkMuted,
                                 fontSize: 12,
                               ),
                             ),
@@ -116,6 +116,7 @@ class SensorDetailPage extends StatelessWidget {
                         label: summary.statusLabel,
                         tone: _tone,
                         compact: true,
+                        onDark: true,
                       ),
                     ],
                   ),
@@ -127,7 +128,7 @@ class SensorDetailPage extends StatelessWidget {
                       Text(
                         summary.valueText,
                         style: const TextStyle(
-                          color: Colors.white,
+                          color: AppTheme.baseWhite,
                           fontSize: 36,
                           fontWeight: FontWeight.w800,
                           fontFeatures: [FontFeature.tabularFigures()],
@@ -138,7 +139,7 @@ class SensorDetailPage extends StatelessWidget {
                         Text(
                           summary.unit,
                           style: const TextStyle(
-                            color: Color(0xFF7DD3FC),
+                            color: AppTheme.cyanBright,
                             fontSize: 16,
                             fontWeight: FontWeight.w700,
                           ),
@@ -153,8 +154,8 @@ class SensorDetailPage extends StatelessWidget {
                       child: LinearProgressIndicator(
                         value: summary.progress,
                         minHeight: 7,
-                        backgroundColor: Colors.white.withValues(alpha: 0.16),
-                        color: accent,
+                        backgroundColor: AppTheme.baseWhite.withValues(alpha: 0.16),
+                        color: AppTheme.cyanAccent,
                       ),
                     ),
                   ],

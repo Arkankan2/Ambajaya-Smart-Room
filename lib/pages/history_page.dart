@@ -268,7 +268,7 @@ class _FilterChipItem extends StatelessWidget {
       selectedColor: AppTheme.navyPrimary,
       backgroundColor: AppTheme.cardBackground,
       labelStyle: TextStyle(
-        color: selected ? Colors.white : AppTheme.textPrimary,
+        color: selected ? AppTheme.baseWhite : AppTheme.textPrimary,
         fontWeight: FontWeight.w600,
         fontSize: 12,
       ),
@@ -418,6 +418,8 @@ class _HistoryTile extends StatelessWidget {
         return Icons.light_mode_rounded;
       case HistoryCategory.buzzer:
         return Icons.notifications_active_rounded;
+      case HistoryCategory.led:
+        return Icons.lightbulb_rounded;
       case HistoryCategory.mode:
         return Icons.auto_mode_rounded;
       case HistoryCategory.settings:

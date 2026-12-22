@@ -242,6 +242,7 @@ class SmartRoomProvider extends ChangeNotifier {
         lastLdr: _roomState.sensors?.ldrValue,
         irDetected: _roomState.sensors?.irDetected ?? false,
         buzzer: _roomState.control?.buzzer ?? false,
+        led: _roomState.control?.led ?? false,
         mode: _roomState.control?.mode.firebaseValue ?? 'automatic',
         espStatus: _roomState.espStatus.label,
         updatedAtMs: DateTime.now().millisecondsSinceEpoch,
@@ -367,6 +368,7 @@ class SmartRoomProvider extends ChangeNotifier {
           irDetected: state.sensors?.irDetected ?? existing?.irDetected,
           ldrValue: state.sensors?.ldrValue ?? existing?.ldrValue,
           buzzer: state.control?.buzzer ?? existing?.buzzer ?? false,
+          led: state.control?.led ?? existing?.led ?? false,
           mode: state.control?.mode ?? existing?.mode ?? RoomMode.automatic,
           settings: state.settings,
           outdoorTemp: existing?.outdoorTemp,
@@ -535,6 +537,34 @@ class SmartRoomProvider extends ChangeNotifier {
       return ActionResult(
         success: false,
         message: 'Gagal mengirim perintah buzzer: $e',
+      );
+    } finally {
+      _isUpdatingControl = false;
+      _safeNotify();
+    }
+  }
+
+  Future<ActionResult> setLed(bool active) async {
+    if (_isUpdatingControl) {
+      return const ActionResult(
+        success: false,
+        message: 'Perintah sebelumnya masih diproses.',
+      );
+    }
+    _isUpdatingControl = true;
+    _safeNotify();
+    try {
+      await _dataService.setLed(active);
+      return ActionResult(
+        success: true,
+        message: active
+            ? 'Perintah menyalakan LED dikirim.'
+            : 'Perintah mematikan LED dikirim.',
+      );
+    } catch (e) {
+      return ActionResult(
+        success: false,
+        message: 'Gagal mengirim perintah LED: $e',
       );
     } finally {
       _isUpdatingControl = false;

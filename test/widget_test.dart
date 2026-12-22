@@ -31,6 +31,7 @@ class FakeRoomDataService implements RoomDataService {
   SmartRoomState _state;
   RoomMode? lastModeSet;
   bool? lastBuzzerSet;
+  bool? lastLedSet;
   RoomSettings? lastSavedSettings;
 
   @override
@@ -77,6 +78,26 @@ class FakeRoomDataService implements RoomDataService {
         (_state.control ??
                 const ControlData(buzzer: false, mode: RoomMode.manual))
             .copyWith(buzzer: active);
+    emit(
+      SmartRoomState(
+        sensors: _state.sensors,
+        control: nextControl,
+        settings: _state.settings,
+        espStatus: _state.espStatus,
+        lastObservedUpdateAt: _state.lastObservedUpdateAt,
+        isLoading: false,
+        isFirebaseConnected: _state.isFirebaseConnected,
+      ),
+    );
+  }
+
+  @override
+  Future<void> setLed(bool active) async {
+    lastLedSet = active;
+    final nextControl =
+        (_state.control ??
+                const ControlData(buzzer: false, mode: RoomMode.automatic))
+            .copyWith(led: active);
     emit(
       SmartRoomState(
         sensors: _state.sensors,
@@ -581,6 +602,10 @@ void main() {
         expect(buzzerRes.success, isTrue);
         expect(provider.roomState.control?.buzzer, isTrue);
 
+        final ledRes = await provider.setLed(true);
+        expect(ledRes.success, isTrue);
+        expect(provider.roomState.control?.led, isTrue);
+
         final saveRes = await provider.updateLdrLimit(1900);
         expect(saveRes.success, isTrue);
         expect(provider.roomState.settings.ldrLimit, 1900);
@@ -710,6 +735,7 @@ void main() {
           irDetected: true,
           ldrValue: 1400,
           buzzer: true,
+          led: true,
           mode: RoomMode.manual,
           settings: const RoomSettings(
             temperatureLimit: 31.0,
@@ -727,6 +753,7 @@ void main() {
       expect(loadedCache, isNotNull);
       expect(loadedCache!.temperature, 30.2);
       expect(loadedCache.irDetected, isTrue);
+      expect(loadedCache.led, isTrue);
       expect(loadedCache.outdoorCity, 'Bandung');
 
       await db.insertOfflineEvent(
@@ -982,6 +1009,16 @@ void main() {
         await tester.tap(find.text('Nyalakan'));
         await tester.pumpAndSettle();
         expect(dataService.lastBuzzerSet, isTrue);
+
+        await tester.scrollUntilVisible(
+          find.text('Hidupkan'),
+          200,
+          scrollable: find.byType(Scrollable).last,
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Hidupkan'));
+        await tester.pumpAndSettle();
+        expect(dataService.lastLedSet, isTrue);
       },
     );
 
@@ -1039,11 +1076,11 @@ void main() {
       await tester.tap(find.text('Batas'));
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
-        find.text('Simpan ke Firebase'),
+        find.text('Simpan Pengaturan'),
         200,
         scrollable: find.byType(Scrollable).last,
       );
-      await tester.tap(find.text('Simpan ke Firebase'));
+      await tester.tap(find.text('Simpan Pengaturan'));
       await tester.pumpAndSettle();
 
       expect(dataService.lastSavedSettings, isNotNull);

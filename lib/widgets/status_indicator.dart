@@ -19,21 +19,36 @@ class StatusIndicator extends StatelessWidget {
     required this.tone,
     this.showDot = true,
     this.compact = false,
+    this.onDark = false,
   });
 
   final String label;
   final IndicatorTone tone;
   final bool showDot;
   final bool compact;
+  final bool onDark;
 
   Color get _foreground {
+    if (onDark) {
+      switch (tone) {
+        case IndicatorTone.normal:
+        case IndicatorTone.info:
+          return AppTheme.cyanBright;
+        case IndicatorTone.warning:
+          return AppTheme.textOnDarkMuted;
+        case IndicatorTone.danger:
+          return AppTheme.baseWhite;
+        case IndicatorTone.offline:
+          return AppTheme.textOnDarkMuted;
+      }
+    }
     switch (tone) {
       case IndicatorTone.normal:
         return AppTheme.statusNormal;
       case IndicatorTone.warning:
         return AppTheme.statusWarning;
       case IndicatorTone.danger:
-        return AppTheme.statusDanger;
+        return AppTheme.baseWhite;
       case IndicatorTone.offline:
         return AppTheme.statusOffline;
       case IndicatorTone.info:
@@ -44,6 +59,15 @@ class StatusIndicator extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final fg = _foreground;
+    final isDangerLight = !onDark && tone == IndicatorTone.danger;
+    final bgColor = isDangerLight
+        ? AppTheme.navyDark
+        : fg.withValues(alpha: onDark ? 0.16 : 0.12);
+    final borderColor = isDangerLight
+        ? AppTheme.navyDark
+        : fg.withValues(alpha: onDark ? 0.45 : 0.35);
+    final dotColor = isDangerLight ? AppTheme.cyanAccent : fg;
+
     return AnimatedContainer(
       duration: const Duration(milliseconds: 250),
       padding: EdgeInsets.symmetric(
@@ -51,9 +75,9 @@ class StatusIndicator extends StatelessWidget {
         vertical: compact ? 4 : 6,
       ),
       decoration: BoxDecoration(
-        color: fg.withValues(alpha: 0.12),
+        color: bgColor,
         borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: fg.withValues(alpha: 0.35), width: 1),
+        border: Border.all(color: borderColor, width: 1),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -64,7 +88,7 @@ class StatusIndicator extends StatelessWidget {
               width: compact ? 7 : 8,
               height: compact ? 7 : 8,
               decoration: BoxDecoration(
-                color: fg,
+                color: dotColor,
                 shape: BoxShape.circle,
               ),
             ),

@@ -79,7 +79,7 @@ class _LoginPageState extends State<LoginPage> {
                               Text(
                                 AppConstants.appName,
                                 style: TextStyle(
-                                  color: Colors.white,
+                                  color: AppTheme.baseWhite,
                                   fontSize: 20,
                                   fontWeight: FontWeight.w800,
                                 ),
@@ -88,7 +88,7 @@ class _LoginPageState extends State<LoginPage> {
                               Text(
                                 AppConstants.appSubtitle,
                                 style: TextStyle(
-                                  color: Color(0xFFBAE6FD),
+                                  color: AppTheme.textOnDarkMuted,
                                   fontSize: 12.5,
                                 ),
                               ),
@@ -181,7 +181,7 @@ class _LoginPageState extends State<LoginPage> {
                                     height: 17,
                                     child: CircularProgressIndicator(
                                       strokeWidth: 2,
-                                      color: Colors.white,
+                                      color: AppTheme.baseWhite,
                                     ),
                                   )
                                 : Icon(

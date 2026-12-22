@@ -28,6 +28,7 @@ class AppConstants {
 
   // Key field di smart_room/control
   static const String keyBuzzer = 'buzzer';
+  static const String keyLed = 'led';
   static const String keyMode = 'mode';
   static const String modeAutomatic = 'automatic';
   static const String modeManual = 'manual';
@@ -58,9 +59,12 @@ class AppConstants {
   static const String pinDht11 = 'GPIO 4';
   static const String pinLdr = 'GPIO 34';
   static const String pinBuzzer = 'GPIO 26';
+  static const String pinLed = 'GPIO 25';
 
   // Konfigurasi REST API eksternal (Open-Meteo GET + JSONPlaceholder POST)
-  static const String openMeteoBaseUrl = 'https://api.open-meteo.com/v1/forecast';
-  static const String reportApiUrl = 'https://jsonplaceholder.typicode.com/posts';
+  static const String openMeteoBaseUrl =
+      'https://api.open-meteo.com/v1/forecast';
+  static const String reportApiUrl =
+      'https://jsonplaceholder.typicode.com/posts';
   static const Duration apiTimeout = Duration(seconds: 8);
 }

@@ -34,6 +34,7 @@ const uint8_t PIN_FC51 = 27;
 const uint8_t PIN_DHT11 = 4;
 const uint8_t PIN_LDR = 34;
 const uint8_t PIN_BUZZER = 26;
+const uint8_t PIN_LED = 25;
 
 WiFiClientSecure apiSecureClient;
 HTTPClient apiHttp;
@@ -46,6 +47,7 @@ float humLimit = 70.0f;
 int ldrLimit = 1500;
 String currentMode = "automatic";
 bool remoteBuzzer = false;
+bool remoteLed = false;
 bool autoBuzzerTarget = false;
 
 // Snapshot sensor terbaru dari loop() (Core 1) ke firebaseTask (Core 0)
@@ -292,15 +294,28 @@ String buildFirebaseUrl(const String& path) {
   return FIREBASE_HOST + buildFirebasePathWithAuth(path);
 }
 
-void applyControlUpdate(bool hasMode, const String& modeVal, bool hasBuzzer, bool buzzerVal) {
-  if (!hasMode && !hasBuzzer) return;
+void applyControlUpdate(
+  bool hasMode,
+  const String& modeVal,
+  bool hasBuzzer,
+  bool buzzerVal,
+  bool hasLed,
+  bool ledVal,
+) {
+  if (!hasMode && !hasBuzzer && !hasLed) return;
   if (stateMutex != nullptr) xSemaphoreTake(stateMutex, portMAX_DELAY);
   if (hasMode) currentMode = modeVal;
   if (hasBuzzer) remoteBuzzer = buzzerVal;
+  if (hasLed) remoteLed = ledVal;
   String modeNow = currentMode;
   bool buzzerNow = remoteBuzzer;
+  bool ledNow = remoteLed;
   if (stateMutex != nullptr) xSemaphoreGive(stateMutex);
-  Serial.println("Control update -> mode: " + modeNow + ", buzzer: " + String(buzzerNow ? "true" : "false"));
+  Serial.println(
+    "Control update -> mode: " + modeNow +
+    ", buzzer: " + String(buzzerNow ? "true" : "false") +
+    ", led: " + String(ledNow ? "true" : "false")
+  );
 }
 
 bool firebaseGet(const String& path, String& outBody) {
@@ -353,9 +368,11 @@ void syncControlFromFirebase() {
   if (!firebaseGet("/smart_room/control", body)) return;
   String parsedMode;
   bool parsedBuzzer = false;
+  bool parsedLed = false;
   bool hasMode = extractJsonString(body, "mode", parsedMode);
   bool hasBuzzer = extractJsonBool(body, "buzzer", parsedBuzzer);
-  applyControlUpdate(hasMode, parsedMode, hasBuzzer, parsedBuzzer);
+  bool hasLed = extractJsonBool(body, "led", parsedLed);
+  applyControlUpdate(hasMode, parsedMode, hasBuzzer, parsedBuzzer, hasLed, parsedLed);
 }
 
 void syncSettingsFromFirebase() {
@@ -465,18 +482,25 @@ void handleSseEvent(const String& eventName, const String& dataJson) {
     String payload = dataJson.substring(dataStart);
     String parsedMode;
     bool parsedBuzzer = false;
+    bool parsedLed = false;
     bool hasMode = extractJsonString(payload, "mode", parsedMode);
     bool hasBuzzer = extractJsonBool(payload, "buzzer", parsedBuzzer);
-    applyControlUpdate(hasMode, parsedMode, hasBuzzer, parsedBuzzer);
+    bool hasLed = extractJsonBool(payload, "led", parsedLed);
+    applyControlUpdate(hasMode, parsedMode, hasBuzzer, parsedBuzzer, hasLed, parsedLed);
   } else if (path == "/buzzer") {
     bool parsedBuzzer = false;
     if (extractJsonBool(dataJson, "data", parsedBuzzer)) {
-      applyControlUpdate(false, "", true, parsedBuzzer);
+      applyControlUpdate(false, "", true, parsedBuzzer, false, false);
+    }
+  } else if (path == "/led") {
+    bool parsedLed = false;
+    if (extractJsonBool(dataJson, "data", parsedLed)) {
+      applyControlUpdate(false, "", false, false, true, parsedLed);
     }
   } else if (path == "/mode") {
     String parsedMode;
     if (extractJsonString(dataJson, "data", parsedMode)) {
-      applyControlUpdate(true, parsedMode, false, false);
+      applyControlUpdate(true, parsedMode, false, false, false, false);
     }
   }
 }
@@ -695,7 +719,9 @@ void setup() {
   pinMode(PIN_FC51, INPUT);
   pinMode(PIN_LDR, INPUT);
   pinMode(PIN_BUZZER, OUTPUT);
+  pinMode(PIN_LED, OUTPUT);
   setBuzzerToneHardware(false);
+  digitalWrite(PIN_LED, LOW);
 
   // Bip singkat saat boot untuk memastikan wiring passive buzzer GPIO 26 aktif
   tone(PIN_BUZZER, BUZZER_FREQ_HZ);
@@ -768,11 +794,15 @@ void loop() {
   // DHT11 & LDR hanya mencatat kondisi ruangan; pada mode otomatis hanya sensor IR FC-51 yang memicu buzzer.
   String modeSnap;
   bool remoteSnap = false;
+  bool ledSnap = false;
 
   xSemaphoreTake(stateMutex, portMAX_DELAY);
   modeSnap = currentMode;
   remoteSnap = remoteBuzzer;
+  ledSnap = remoteLed;
   xSemaphoreGive(stateMutex);
+
+  digitalWrite(PIN_LED, ledSnap ? HIGH : LOW);
 
   bool targetBuzzer = false;
   if (modeSnap == "manual") {

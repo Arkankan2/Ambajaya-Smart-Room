@@ -14,6 +14,7 @@ abstract class RoomDataService {
   Future<void> retryConnection();
   Future<void> setMode(RoomMode mode);
   Future<void> setBuzzer(bool active);
+  Future<void> setLed(bool active);
   Future<void> saveSettings(RoomSettings settings);
   Future<void> dispose();
 }
@@ -293,6 +294,18 @@ class FirebaseService implements RoomDataService {
     await db.ref(AppConstants.dbControlPath).update({
       AppConstants.keyBuzzer: active,
       AppConstants.keyMode: AppConstants.modeManual,
+    });
+  }
+
+  @override
+  Future<void> setLed(bool active) async {
+    final db = _database;
+    if (db == null) {
+      throw StateError('Firebase belum terhubung.');
+    }
+
+    await db.ref(AppConstants.dbControlPath).update({
+      AppConstants.keyLed: active,
     });
   }
 

@@ -108,6 +108,7 @@ class WeatherProvider extends ChangeNotifier {
           irDetected: existing?.irDetected,
           ldrValue: existing?.ldrValue,
           buzzer: existing?.buzzer ?? false,
+          led: existing?.led ?? false,
           mode: existing?.mode ?? RoomMode.automatic,
           settings: existing?.settings ?? const RoomSettings.defaults(),
           outdoorTemp: weather.outdoorTemp,

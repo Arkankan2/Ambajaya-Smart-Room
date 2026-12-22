@@ -12,6 +12,7 @@ class CachedRoomSnapshot {
     this.irDetected,
     this.ldrValue,
     this.buzzer = false,
+    this.led = false,
     this.mode = RoomMode.automatic,
     this.settings = const RoomSettings.defaults(),
     this.outdoorTemp,
@@ -26,6 +27,7 @@ class CachedRoomSnapshot {
   final bool? irDetected;
   final int? ldrValue;
   final bool buzzer;
+  final bool led;
   final RoomMode mode;
   final RoomSettings settings;
   final double? outdoorTemp;
@@ -44,7 +46,7 @@ class CachedRoomSnapshot {
   }
 
   ControlData toControlData() {
-    return ControlData(buzzer: buzzer, mode: mode);
+    return ControlData(buzzer: buzzer, led: led, mode: mode);
   }
 
   factory CachedRoomSnapshot.fromDbMap(Map<String, dynamic> map) {
@@ -56,6 +58,7 @@ class CachedRoomSnapshot {
           map['ir_detected'] == null ? null : (map['ir_detected'] as int) != 0,
       ldrValue: map['ldr_value'] as int?,
       buzzer: (map['buzzer'] as int? ?? 0) != 0,
+      led: (map['led'] as int? ?? 0) != 0,
       mode: RoomMode.fromString(map['mode']?.toString()),
       settings: RoomSettings(
         temperatureLimit: (map['temp_limit'] as num?)?.toDouble() ??
@@ -80,6 +83,7 @@ class CachedRoomSnapshot {
       'ir_detected': irDetected == null ? null : (irDetected! ? 1 : 0),
       'ldr_value': ldrValue,
       'buzzer': buzzer ? 1 : 0,
+      'led': led ? 1 : 0,
       'mode': mode.firebaseValue,
       'temp_limit': settings.temperatureLimit,
       'hum_limit': settings.humidityLimit,
@@ -121,7 +125,7 @@ class LocalDatabaseHelper implements LocalDatabaseStore {
         _customDbPath = customDbPathOverride;
 
   static const String dbName = 'ambajaya_smartroom.db';
-  static const int dbVersion = 1;
+  static const int dbVersion = 2;
   static const String tableSensorCache = 'sensor_cache';
   static const String tableOfflineEvents = 'offline_events';
 
@@ -155,6 +159,7 @@ class LocalDatabaseHelper implements LocalDatabaseStore {
               ir_detected INTEGER,
               ldr_value INTEGER,
               buzzer INTEGER NOT NULL DEFAULT 0,
+              led INTEGER NOT NULL DEFAULT 0,
               mode TEXT NOT NULL,
               temp_limit REAL NOT NULL,
               hum_limit REAL NOT NULL,
@@ -180,6 +185,13 @@ class LocalDatabaseHelper implements LocalDatabaseStore {
             )
           ''');
         },
+        onUpgrade: (db, oldVersion, newVersion) async {
+          if (oldVersion < 2) {
+            await db.execute(
+              'ALTER TABLE $tableSensorCache ADD COLUMN led INTEGER NOT NULL DEFAULT 0',
+            );
+          }
+        },
       ),
     );
   }
@@ -190,10 +202,10 @@ class LocalDatabaseHelper implements LocalDatabaseStore {
     await db.rawInsert(
       '''
       INSERT OR REPLACE INTO $tableSensorCache (
-        id, temperature, humidity, ir_detected, ldr_value, buzzer, mode,
+        id, temperature, humidity, ir_detected, ldr_value, buzzer, led, mode,
         temp_limit, hum_limit, ldr_limit, outdoor_temp, outdoor_humidity,
         outdoor_city, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ''',
       [
         snapshot.id,
@@ -202,6 +214,7 @@ class LocalDatabaseHelper implements LocalDatabaseStore {
         snapshot.irDetected == null ? null : (snapshot.irDetected! ? 1 : 0),
         snapshot.ldrValue,
         snapshot.buzzer ? 1 : 0,
+        snapshot.led ? 1 : 0,
         snapshot.mode.firebaseValue,
         snapshot.settings.temperatureLimit,
         snapshot.settings.humidityLimit,

@@ -131,18 +131,25 @@ class SensorData {
 class ControlData {
   const ControlData({
     required this.buzzer,
+    this.led = false,
     required this.mode,
   });
 
   final bool buzzer;
+  final bool led;
   final RoomMode mode;
 
   factory ControlData.fromMap(Map<dynamic, dynamic>? map) {
     if (map == null) {
-      return const ControlData(buzzer: false, mode: RoomMode.automatic);
+      return const ControlData(
+        buzzer: false,
+        led: false,
+        mode: RoomMode.automatic,
+      );
     }
     return ControlData(
       buzzer: _toBool(map[AppConstants.keyBuzzer]) ?? false,
+      led: _toBool(map[AppConstants.keyLed]) ?? false,
       mode: RoomMode.fromString(map[AppConstants.keyMode]?.toString()),
     );
   }
@@ -150,16 +157,19 @@ class ControlData {
   Map<String, dynamic> toMap() {
     return {
       AppConstants.keyBuzzer: buzzer,
+      AppConstants.keyLed: led,
       AppConstants.keyMode: mode.firebaseValue,
     };
   }
 
   ControlData copyWith({
     bool? buzzer,
+    bool? led,
     RoomMode? mode,
   }) {
     return ControlData(
       buzzer: buzzer ?? this.buzzer,
+      led: led ?? this.led,
       mode: mode ?? this.mode,
     );
   }
@@ -169,11 +179,12 @@ class ControlData {
     return identical(this, other) ||
         (other is ControlData &&
             other.buzzer == buzzer &&
+            other.led == led &&
             other.mode == mode);
   }
 
   @override
-  int get hashCode => Object.hash(buzzer, mode);
+  int get hashCode => Object.hash(buzzer, led, mode);
 }
 
 /// Pengaturan ambang batas pada node `smart_room/settings`.
@@ -246,6 +257,7 @@ enum HistoryCategory {
   irObject('Sensor FC-51'),
   light('Cahaya LDR'),
   buzzer('Buzzer'),
+  led('Lampu LED'),
   mode('Mode'),
   settings('Pengaturan');
 

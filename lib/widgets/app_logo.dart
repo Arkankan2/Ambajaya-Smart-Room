@@ -19,7 +19,7 @@ class AppLogo extends StatelessWidget {
       width: size,
       height: size,
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppTheme.baseWhite,
         borderRadius: BorderRadius.circular(borderRadius),
         border: Border.all(
           color: AppTheme.cyanAccent.withValues(alpha: 0.35),
