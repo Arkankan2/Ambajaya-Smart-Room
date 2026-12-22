@@ -1394,5 +1394,119 @@ void main() {
         expect(find.text('Diizinkan'), findsOneWidget);
       },
     );
+
+    testWidgets(
+      'Renders all 5 tabs on narrow 320x1600 screen without RenderFlex overflow',
+      (WidgetTester tester) async {
+        tester.view.physicalSize = const Size(320, 1600);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        final now = DateTime.now();
+        final dataService = FakeRoomDataService(
+          SmartRoomState(
+            sensors: SensorData(
+              temperature: 31.2,
+              humidity: 72.5,
+              irDetected: true,
+              ldrValue: 1900,
+              lastUpdate: now.millisecondsSinceEpoch,
+            ),
+            control: const ControlData(
+              buzzer: true,
+              led: true,
+              mode: RoomMode.automatic,
+            ),
+            settings: const RoomSettings.defaults(),
+            espStatus: EspConnectionStatus.online,
+            lastObservedUpdateAt: now,
+            isLoading: false,
+            isFirebaseConnected: true,
+          ),
+        );
+
+        await tester.pumpWidget(
+          SmartRoomApp(
+            authService: FakeAuthService(),
+            dataService: dataService,
+            historyService: FakeRoomHistoryService(const []),
+            firestoreService: FakeFirestoreService(),
+            fcmService: FakeFcmService(),
+            weatherService: FakeWeatherService(),
+            localDb: FakeLocalDatabaseStore(),
+            preferencesStore: FakePreferencesStore(),
+            initialAuthenticated: true,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        for (final tab in ['Sensor', 'Kontrol', 'Riwayat', 'Batas', 'Dashboard']) {
+          await tester.tap(find.text(tab));
+          await tester.pumpAndSettle();
+        }
+      },
+    );
+
+    testWidgets(
+      'Side Drawer displays Firebase account details and quick navigation',
+      (WidgetTester tester) async {
+        final now = DateTime.now();
+        final dataService = FakeRoomDataService(
+          SmartRoomState(
+            sensors: SensorData(
+              temperature: 28.5,
+              humidity: 60.0,
+              irDetected: false,
+              ldrValue: 1800,
+              lastUpdate: now.millisecondsSinceEpoch,
+            ),
+            control: const ControlData(buzzer: false, mode: RoomMode.automatic),
+            settings: const RoomSettings.defaults(),
+            espStatus: EspConnectionStatus.online,
+            lastObservedUpdateAt: now,
+            isLoading: false,
+            isFirebaseConnected: true,
+          ),
+        );
+
+        await tester.pumpWidget(
+          SmartRoomApp(
+            authService: FakeAuthService(),
+            dataService: dataService,
+            historyService: FakeRoomHistoryService(const []),
+            firestoreService: FakeFirestoreService(),
+            fcmService: FakeFcmService(),
+            weatherService: FakeWeatherService(),
+            localDb: FakeLocalDatabaseStore(),
+            preferencesStore: FakePreferencesStore(),
+            initialAuthenticated: true,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byTooltip('Open navigation menu'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Informasi Akun Firebase'), findsOneWidget);
+        expect(find.text('demo@ambajaya.local'), findsWidgets);
+        expect(find.text('test_uid_1'), findsOneWidget);
+        expect(find.text('Keluar Akun'), findsOneWidget);
+
+        await tester.scrollUntilVisible(
+          find.text('Monitoring Sensor'),
+          150,
+          scrollable: find.descendant(
+            of: find.byType(Drawer),
+            matching: find.byType(Scrollable),
+          ),
+        );
+        await tester.tap(find.text('Monitoring Sensor'));
+        await tester.pumpAndSettle();
+        expect(find.text('Monitoring Sensor'), findsOneWidget);
+      },
+    );
   });
 }

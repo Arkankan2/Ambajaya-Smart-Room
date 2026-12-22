@@ -20,6 +20,7 @@ import 'storage/local_database_helper.dart';
 import 'storage/preferences_service.dart';
 import 'utils/app_theme.dart';
 import 'utils/constants.dart';
+import 'widgets/account_drawer.dart';
 import 'widgets/app_logo.dart';
 import 'widgets/custom_bottom_nav.dart';
 
@@ -111,9 +112,14 @@ class SmartRoomHomePage extends StatefulWidget {
   State<SmartRoomHomePage> createState() => _SmartRoomHomePageState();
 }
 
-class _SmartRoomHomePageState extends State<SmartRoomHomePage> {
+class _SmartRoomHomePageState extends State<SmartRoomHomePage>
+    with SingleTickerProviderStateMixin {
   int _currentIndex = 0;
-  final Set<int> _visitedTabs = {0};
+  int? _previousIndex;
+  double _slideDirection = 1.0;
+  final Map<int, Widget> _cachedTabs = {};
+  late final AnimationController _tabController;
+  late final Animation<double> _tabAnimation;
   StreamSubscription<FcmNotificationEvent>? _fcmSub;
 
   static const List<String> _titles = [
@@ -127,6 +133,25 @@ class _SmartRoomHomePageState extends State<SmartRoomHomePage> {
   @override
   void initState() {
     super.initState();
+    _tabController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 280),
+      value: 1.0,
+    );
+    _tabAnimation = CurvedAnimation(
+      parent: _tabController,
+      curve: Curves.easeOutCubic,
+    );
+    _tabController.addStatusListener((status) {
+      if (status == AnimationStatus.completed &&
+          _previousIndex != null &&
+          mounted) {
+        setState(() {
+          _previousIndex = null;
+        });
+      }
+    });
+
     final roomProvider = context.read<SmartRoomProvider>();
     _fcmSub = roomProvider.fcmNotificationStream.listen((event) {
       if (!mounted) return;
@@ -148,21 +173,29 @@ class _SmartRoomHomePageState extends State<SmartRoomHomePage> {
   @override
   void dispose() {
     _fcmSub?.cancel();
+    _tabController.dispose();
     super.dispose();
   }
 
   void _selectTab(int index) {
     if (_currentIndex == index) return;
     setState(() {
+      _previousIndex = _currentIndex;
+      _slideDirection = index > _currentIndex ? 1.0 : -1.0;
       _currentIndex = index;
-      _visitedTabs.add(index);
+      _cachedTabs[index] ??= _createTab(index);
     });
+    _tabController.forward(from: 0.0);
   }
 
   Widget _buildTab(int index) {
-    if (!_visitedTabs.contains(index)) {
-      return const SizedBox.shrink();
+    if (index == 0) {
+      return _cachedTabs[0] ??= _createTab(0);
     }
+    return _cachedTabs[index] ?? const SizedBox.shrink();
+  }
+
+  Widget _createTab(int index) {
     switch (index) {
       case 0:
         return DashboardPage(onNavigateTab: _selectTab);
@@ -182,16 +215,32 @@ class _SmartRoomHomePageState extends State<SmartRoomHomePage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      drawer: AccountDrawer(
+        currentIndex: _currentIndex,
+        onSelectTab: _selectTab,
+      ),
       appBar: AppBar(
-        titleSpacing: 16,
+        titleSpacing: 4,
         title: Row(
           children: [
             const AppLogo(size: 34, borderRadius: 10),
             const SizedBox(width: 11),
             Expanded(
-              child: Text(
-                _titles[_currentIndex],
-                overflow: TextOverflow.ellipsis,
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 200),
+                switchInCurve: Curves.easeOutCubic,
+                transitionBuilder: (child, animation) => FadeTransition(
+                  opacity: animation,
+                  child: child,
+                ),
+                child: Align(
+                  key: ValueKey(_currentIndex),
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    _titles[_currentIndex],
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
               ),
             ),
           ],
@@ -249,23 +298,44 @@ class _SmartRoomHomePageState extends State<SmartRoomHomePage> {
         ],
       ),
       body: SafeArea(
-        child: TweenAnimationBuilder<double>(
-          key: ValueKey(_currentIndex),
-          tween: Tween(begin: 0.0, end: 1.0),
-          duration: const Duration(milliseconds: 220),
-          curve: Curves.easeOutCubic,
-          builder: (context, t, child) {
-            return Opacity(
-              opacity: t,
-              child: Transform.translate(
-                offset: Offset(0, (1 - t) * 8),
-                child: child,
-              ),
-            );
-          },
-          child: IndexedStack(
-            index: _currentIndex,
-            children: List<Widget>.generate(5, _buildTab),
+        child: ClipRect(
+          child: AnimatedBuilder(
+            animation: _tabAnimation,
+            builder: (context, _) {
+              final t = _tabAnimation.value;
+              final isTransitioning = _previousIndex != null && t < 1.0;
+
+              return Stack(
+                fit: StackFit.expand,
+                children: List<Widget>.generate(5, (i) {
+                  final isCurrent = i == _currentIndex;
+                  final isPrevious = isTransitioning && i == _previousIndex;
+                  final isVisible = isCurrent || isPrevious;
+
+                  final translation = isTransitioning
+                      ? (isCurrent
+                          ? Offset(_slideDirection * (1.0 - t), 0)
+                          : (isPrevious
+                              ? Offset(-_slideDirection * t, 0)
+                              : Offset.zero))
+                      : Offset.zero;
+
+                  return Offstage(
+                    offstage: !isVisible,
+                    child: TickerMode(
+                      enabled: isCurrent,
+                      child: IgnorePointer(
+                        ignoring: !isCurrent,
+                        child: FractionalTranslation(
+                          translation: translation,
+                          child: _buildTab(i),
+                        ),
+                      ),
+                    ),
+                  );
+                }),
+              );
+            },
           ),
         ),
       ),

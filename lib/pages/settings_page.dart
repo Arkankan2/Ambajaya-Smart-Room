@@ -474,16 +474,20 @@ class _PreferencesCard extends StatelessWidget {
             ),
             const SizedBox(height: 10),
             Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Text(
-                  'Satuan Suhu',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: AppTheme.textPrimary,
+                const Expanded(
+                  child: Text(
+                    'Satuan Suhu',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: AppTheme.textPrimary,
+                    ),
                   ),
                 ),
+                const SizedBox(width: 8),
                 Wrap(
                   spacing: 8,
                   children: TemperatureUnit.values.map((unit) {
@@ -746,12 +750,10 @@ class _FcmStatusCard extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 8),
-                Flexible(
-                  child: StatusIndicator(
-                    label: permissionStatus,
-                    tone: tone,
-                    compact: true,
-                  ),
+                StatusIndicator(
+                  label: permissionStatus,
+                  tone: tone,
+                  compact: true,
                 ),
               ],
             ),

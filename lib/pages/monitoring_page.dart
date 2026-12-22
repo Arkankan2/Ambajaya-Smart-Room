@@ -202,16 +202,20 @@ class _MetricProgressRow extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                label,
-                style: const TextStyle(
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w700,
-                  color: AppTheme.textPrimary,
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                    color: AppTheme.textPrimary,
+                  ),
                 ),
               ),
+              const SizedBox(width: 8),
               StatusIndicator(
                 label: !hasData
                     ? 'Kosong'
@@ -225,7 +229,6 @@ class _MetricProgressRow extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               AnimatedSwitcher(
@@ -241,12 +244,18 @@ class _MetricProgressRow extends StatelessWidget {
                   ),
                 ),
               ),
-              Text(
-                limitText,
-                style: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: AppTheme.textSecondary,
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  limitText,
+                  textAlign: TextAlign.end,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: AppTheme.textSecondary,
+                  ),
                 ),
               ),
             ],
@@ -460,21 +469,28 @@ class _LdrMonitoringCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        AnimatedSwitcher(
-                          duration: const Duration(milliseconds: 250),
-                          child: Text(
-                            ldr != null ? '$ldr ADC' : '-- ADC',
-                            key: ValueKey(ldr),
-                            style: const TextStyle(
-                              fontSize: 22,
-                              fontWeight: FontWeight.w800,
-                              color: AppTheme.navyPrimary,
-                              fontFeatures: [FontFeature.tabularFigures()],
+                        Expanded(
+                          child: AnimatedSwitcher(
+                            duration: const Duration(milliseconds: 250),
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                ldr != null ? '$ldr ADC' : '-- ADC',
+                                key: ValueKey(ldr),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 22,
+                                  fontWeight: FontWeight.w800,
+                                  color: AppTheme.navyPrimary,
+                                  fontFeatures: [FontFeature.tabularFigures()],
+                                ),
+                              ),
                             ),
                           ),
                         ),
+                        const SizedBox(width: 8),
                         StatusIndicator(
                           label: condition?.label ?? 'Kosong',
                           tone: tone,
@@ -501,17 +517,24 @@ class _LdrMonitoringCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 6),
                     const Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text(
-                          '0 (Terang)',
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: AppTheme.textSecondary,
+                        Expanded(
+                          child: Text(
+                            '0 (Terang)',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: AppTheme.textSecondary,
+                            ),
                           ),
                         ),
+                        SizedBox(width: 8),
                         Text(
                           '4095 (Gelap)',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.end,
                           style: TextStyle(
                             fontSize: 11,
                             color: AppTheme.textSecondary,
@@ -754,12 +777,14 @@ class _OutdoorComparisonCard extends StatelessWidget {
                           ),
                         ),
                         SizedBox(width: 10),
-                        Text(
-                          'Memuat suhu luar ruangan...',
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            color: AppTheme.textSecondary,
-                            fontWeight: FontWeight.w600,
+                        Expanded(
+                          child: Text(
+                            'Memuat suhu luar ruangan...',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              color: AppTheme.textSecondary,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                         ),
                       ],

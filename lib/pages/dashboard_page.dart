@@ -505,17 +505,21 @@ class _SectionHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(
-          title,
-          style: const TextStyle(
-            fontSize: 15,
-            fontWeight: FontWeight.w800,
-            color: AppTheme.navyDark,
+        Expanded(
+          child: Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w800,
+              color: AppTheme.navyDark,
+            ),
           ),
         ),
-        if (actionLabel != null && onAction != null)
+        if (actionLabel != null && onAction != null) ...[
+          const SizedBox(width: 8),
           TextButton(
             onPressed: onAction,
             child: Text(
@@ -527,6 +531,7 @@ class _SectionHeader extends StatelessWidget {
               ),
             ),
           ),
+        ],
       ],
     );
   }

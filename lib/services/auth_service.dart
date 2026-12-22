@@ -1,15 +1,23 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 
-/// Representasi ringan pengguna terautentikasi.
+/// Representasi ringan pengguna terautentikasi dari Firebase Authentication.
 class AuthUser {
   const AuthUser({
     required this.uid,
     required this.email,
+    this.displayName,
+    this.emailVerified = false,
+    this.createdAt,
+    this.lastSignInAt,
   });
 
   final String uid;
   final String email;
+  final String? displayName;
+  final bool emailVerified;
+  final DateTime? createdAt;
+  final DateTime? lastSignInAt;
 }
 
 /// Kontrak layanan autentikasi agar terpisah dari UI dan mudah diuji dengan fake.
@@ -49,6 +57,10 @@ class FirebaseAuthService implements AuthService {
     return AuthUser(
       uid: user.uid,
       email: user.email ?? '',
+      displayName: user.displayName,
+      emailVerified: user.emailVerified,
+      createdAt: user.metadata.creationTime,
+      lastSignInAt: user.metadata.lastSignInTime,
     );
   }
 

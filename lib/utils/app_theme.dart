@@ -63,6 +63,13 @@ class AppTheme {
       useMaterial3: true,
       colorScheme: colorScheme,
       scaffoldBackgroundColor: background,
+      pageTransitionsTheme: const PageTransitionsTheme(
+        builders: {
+          TargetPlatform.android: _LightSlidePageTransitionsBuilder(),
+          TargetPlatform.iOS: _LightSlidePageTransitionsBuilder(),
+          TargetPlatform.windows: _LightSlidePageTransitionsBuilder(),
+        },
+      ),
       appBarTheme: const AppBarTheme(
         backgroundColor: navyDark,
         foregroundColor: baseWhite,
@@ -140,6 +147,36 @@ class AppTheme {
           horizontal: 16,
           vertical: 14,
         ),
+      ),
+    );
+  }
+}
+
+/// Transisi halaman ringan (geser halus + fade) untuk Navigator push/pop.
+class _LightSlidePageTransitionsBuilder extends PageTransitionsBuilder {
+  const _LightSlidePageTransitionsBuilder();
+
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    final curved = CurvedAnimation(
+      parent: animation,
+      curve: Curves.easeOutCubic,
+      reverseCurve: Curves.easeInCubic,
+    );
+    return FadeTransition(
+      opacity: curved,
+      child: SlideTransition(
+        position: Tween<Offset>(
+          begin: const Offset(0.25, 0),
+          end: Offset.zero,
+        ).animate(curved),
+        child: child,
       ),
     );
   }

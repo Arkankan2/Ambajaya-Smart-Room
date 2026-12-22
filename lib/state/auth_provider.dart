@@ -42,8 +42,13 @@ class AuthProvider extends ChangeNotifier {
   bool _disposed = false;
 
   bool get isAuthenticated => _user != null;
+  AuthUser? get currentUser => _user;
   String? get uid => _user?.uid;
   String? get userEmail => _user?.email;
+  String? get displayName => _user?.displayName;
+  bool get emailVerified => _user?.emailVerified ?? false;
+  DateTime? get createdAt => _user?.createdAt;
+  DateTime? get lastSignInAt => _user?.lastSignInAt;
   bool get isBusy => _isBusy;
   String? get errorMessage => _errorMessage;
 

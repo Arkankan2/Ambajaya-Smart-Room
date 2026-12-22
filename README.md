@@ -1,269 +1,114 @@
-#  Ambajaya SmartRoom
-### Smart Room Monitoring & Alert System
+# Ambajaya SmartRoom
+### Smart Room Monitoring & Alert System (IoT + Mobile Android)
 
-Aplikasi Android berbasis **Flutter** yang terintegrasi dengan **ESP32 DevKit V1** dan **Firebase Realtime Database (RTDB)** untuk memantau kondisi ruangan secara real-time.
-
-Ambajaya SmartRoom dirancang untuk menyediakan sistem pemantauan suhu, kelembapan, deteksi objek, dan intensitas cahaya, dilengkapi dengan peringatan buzzer, kontrol otomatis maupun manual, serta pencatatan riwayat aktivitas.
+Aplikasi Android berbasis **Flutter** yang terintegrasi secara real-time dengan mikrokontroler **ESP32 DevKit V1** melalui **Firebase Realtime Database (RTDB)**, dilengkapi layanan **Firebase Authentication**, **Cloud Firestore**, **Firebase Cloud Messaging (FCM)**, **REST API Open-Meteo**, serta penyimpanan lokal offline-first (**SQLite** & **shared_preferences**).
 
 ---
 
-##  Daftar Isi
+## Daftar Isi
 
-- [Tentang Proyek](#-tentang-proyek)
 - [Fitur Utama](#-fitur-utama)
-- [Teknologi yang Digunakan](#-teknologi-yang-digunakan)
-- [Arsitektur Sistem](#-arsitektur-sistem)
+- [Teknologi & Perangkat Keras](#-teknologi--perangkat-keras)
 - [Struktur Direktori](#-struktur-direktori)
-- [Konfigurasi Firebase](#-konfigurasi-firebase)
-- [Instalasi dan Menjalankan Aplikasi](#-instalasi-dan-menjalankan-aplikasi)
-- [Build APK](#-build-apk)
 - [Struktur Database](#-struktur-database)
-- [Konfigurasi Hardware](#-konfigurasi-hardware)
+- [Konfigurasi Firebase & Keamanan](#-konfigurasi-firebase--keamanan)
+- [Instalasi, Pengujian, dan Build Rilis](#-instalasi-pengujian-dan-build-rilis)
 - [Catatan Pengembangan](#-catatan-pengembangan)
 
-##  Tentang Proyek
+---
 
-Ambajaya SmartRoom merupakan proyek Internet of Things (IoT) yang menggabungkan perangkat keras dan aplikasi mobile untuk menciptakan sistem pemantauan ruangan yang cerdas.
-
-ESP32 bertugas membaca data dari berbagai sensor dan mengirimkannya ke Firebase Realtime Database. Aplikasi Flutter kemudian menerima pembaruan data secara real-time dan menyediakan antarmuka untuk memantau kondisi ruangan serta mengatur perilaku sistem.
-
-##  Fitur Utama
+## Fitur Utama
 
 | Fitur | Deskripsi |
 |---|---|
-| Real-Time Monitoring | Memantau data sensor secara langsung. |
-| Temperature Monitoring | Memantau suhu ruangan. |
-| Humidity Monitoring | Memantau kelembapan udara. |
-| Object Detection | Mendeteksi keberadaan objek menggunakan sensor IR. |
-| Light Monitoring | Memantau intensitas cahaya menggunakan LDR. |
-| Buzzer Alert | Memberikan peringatan melalui buzzer. |
-| Automatic Mode | Sistem bekerja berdasarkan ambang batas sensor. |
-| Manual Mode | Pengguna dapat mengontrol buzzer secara manual. |
-| Sensor Threshold | Mengatur batas suhu, kelembapan, dan cahaya. |
-| Activity History | Menyimpan dan menampilkan riwayat aktivitas. |
-| Device Status | Memantau status koneksi ESP32 berdasarkan timestamp pembaruan data. |
+| Autentikasi Pengguna | Login & registrasi email/kata sandi dengan `AuthGate` yang menjaga sesi tetap aktif. |
+| Dashboard Real-Time | Memantau suhu, kelembapan, cahaya LDR, deteksi objek FC-51, status buzzer, status LED, dan status online/offline ESP32 berdasarkan timestamp sensor. |
+| Detail Sensor | Halaman `SensorDetailPage` dengan *passing object model* (`DeviceSensorSummary`) berisi spesifikasi pin GPIO dan ambang batas. |
+| Monitoring & Cuaca Luar | Mengonsumsi Open-Meteo API (`GET`) sebagai pembanding suhu/kelembapan luar ruangan (`FutureBuilder`: loading, error, empty, timeout) + kirim ringkasan via `POST` JSONPlaceholder. |
+| Kontrol Aktuator & Mode | Saklar Mode **Otomatis** (mengikuti sensor IR FC-51) / **Manual**, kontrol **Passive Buzzer** (`GPIO 26`), dan kontrol **Lampu LED Kecil** (`GPIO 25`). |
+| Ambang Batas & Firestore | Pengaturan batas suhu, kelembapan, dan cahaya LDR ke RTDB + CRUD perangkat milik pengguna (`users/{uid}/devices`) di Cloud Firestore. |
+| Riwayat & Offline-First | Log aktivitas tersimpan ke RTDB, Firestore, serta cache lokal SQLite (`sensor_cache` & `offline_events`) agar tetap terbaca saat offline dan tersinkron saat online kembali. |
+| Notifikasi FCM | Penerimaan notifikasi peringatan FCM pada kondisi *foreground*, *background*, dan *terminated*. |
+| Desain 3 Base Warna | Antarmuka konsisten berbasis 3 warna utama: Navy Tua (`#0A1E3D`), Putih (`#FFFFFF`), dan Cyan (`#00B4D8`). |
 
-##  Teknologi yang Digunakan
+---
+
+## Teknologi & Perangkat Keras
 
 ### Software
+- **Flutter & Dart** (`provider`, `firebase_core`, `firebase_auth`, `firebase_database`, `cloud_firestore`, `firebase_messaging`, `http`, `shared_preferences`, `sqflite`)
+- **Pengujian:** `flutter_test`, `sqflite_common_ffi`, `integration_test`
 
-- **Flutter** — Framework pengembangan aplikasi Android.
-- **Dart** — Bahasa pemrograman aplikasi.
-- **Firebase Realtime Database** — Penyimpanan dan sinkronisasi data real-time.
-- **Android Studio / VS Code** — Lingkungan pengembangan.
+### Hardware (ESP32 DevKit V1)
 
-### Hardware
+| Komponen | Pin ESP32 | Fungsi |
+|---|---|---|
+| FC-51 (IR Obstacle) | `GPIO 27` | Mendeteksi keberadaan objek (aktif LOW) dan memicu buzzer pada Mode Otomatis. |
+| DHT11 | `GPIO 4` | Membaca suhu (°C) dan kelembapan (%) ruangan. |
+| LDR | `GPIO 34` | Membaca nilai ADC 12-bit (0–4095) dan mengklasifikasikan cahaya (`Terang`, `Redup`, `Gelap`). |
+| Passive Buzzer | `GPIO 26` | Peringatan suara pada Mode Otomatis/Manual. |
+| Lampu LED Kecil | `GPIO 25` | Lampu indikator yang dikontrol ON/OFF langsung dari aplikasi. |
 
-- ESP32 DevKit V1
-- DHT11 — Sensor suhu dan kelembapan.
-- FC-51 — Sensor inframerah untuk deteksi objek.
-- LDR — Sensor intensitas cahaya.
-- Passive Buzzer — Komponen peringatan suara.
+Firmware ESP32 tersedia pada [esp32/smart_room_esp32/smart_room_esp32.ino](esp32/smart_room_esp32/smart_room_esp32.ino).
 
-##  Arsitektur Sistem
+---
 
-Sistem menggunakan Firebase Realtime Database sebagai penghubung antara ESP32 dan aplikasi Flutter.
-
-```text
-       HARDWARE
-    ┌──────────────┐
-    │  ESP32       │
-    │              │
-    │  DHT11       │
-    │  FC-51       │
-    │  LDR         │
-    │  Buzzer      │
-    └──────┬───────┘
-           │
-           ▼
-    ┌──────────────┐
-    │   Firebase   │
-    │  Realtime DB │
-    └──────┬───────┘
-           │
-           ▼
-    ┌──────────────┐
-    │ Flutter App  │
-    │              │
-    │  Dashboard   │
-    │  Monitoring  │
-    │  Control     │
-    │  History     │
-    │  Settings    │
-    └──────────────┘
-```
-
-**Alur kerja sistem:**
-
-1. Sensor membaca kondisi lingkungan ruangan.
-2. ESP32 memproses data sensor.
-3. Data dikirim ke Firebase Realtime Database.
-4. Flutter menerima pembaruan melalui listener real-time.
-5. Pengguna dapat melihat kondisi ruangan melalui aplikasi.
-6. Pengguna dapat mengatur mode operasi dan ambang batas sensor.
-7. Perintah kontrol disinkronkan melalui Firebase untuk diproses ESP32.
-
-##  Struktur Direktori
+## Struktur Direktori
 
 ```text
-ambajaya-smartroom/
-│
+Mobile/
 ├── lib/
 │   ├── main.dart
-│   │
+│   ├── auth_gate.dart
 │   ├── models/
-│   │   └── sensor_model.dart
-│   │
+│   │   ├── sensor_model.dart
+│   │   └── weather_model.dart
+│   ├── state/
+│   │   ├── auth_provider.dart
+│   │   ├── smart_room_provider.dart
+│   │   └── weather_provider.dart
 │   ├── services/
+│   │   ├── auth_service.dart
+│   │   ├── fcm_service.dart
 │   │   ├── firebase_service.dart
-│   │   └── history_service.dart
-│   │
-│   ├── screens/
-│   │   ├── dashboard_screen.dart
-│   │   ├── monitoring_screen.dart
-│   │   ├── control_screen.dart
-│   │   ├── history_screen.dart
-│   │   └── settings_screen.dart
-│   │
+│   │   ├── firestore_service.dart
+│   │   ├── history_service.dart
+│   │   └── weather_api_service.dart
+│   ├── storage/
+│   │   ├── local_database_helper.dart
+│   │   └── preferences_service.dart
+│   ├── pages/
+│   │   ├── login_page.dart
+│   │   ├── dashboard_page.dart
+│   │   ├── monitoring_page.dart
+│   │   ├── sensor_detail_page.dart
+│   │   ├── control_page.dart
+│   │   ├── history_page.dart
+│   │   └── settings_page.dart
 │   ├── widgets/
+│   │   ├── app_logo.dart
+│   │   ├── custom_bottom_nav.dart
 │   │   ├── sensor_card.dart
-│   │   ├── status_indicator.dart
-│   │   ├── system_status_banner.dart
-│   │   └── custom_bottom_nav.dart
-│   │
+│   │   └── status_indicator.dart
 │   └── utils/
 │       ├── app_theme.dart
 │       └── constants.dart
-│
+├── test/
+│   └── widget_test.dart
+├── integration_test/
+│   └── app_test.dart
 ├── esp32/
-│   └── smart_room_esp32.ino
-│
-├── android/
-│   └── app/
-│       └── google-services.json
-│
-├── pubspec.yaml
-└── README.md
+│   └── smart_room_esp32/
+│       └── smart_room_esp32.ino
+├── firestore.rules
+└── pubspec.yaml
 ```
 
-### Penjelasan Komponen
+---
 
-| Direktori/File | Fungsi |
-|---|---|
-| `main.dart` | Entry point dan navigasi lima halaman utama. |
-| `models/` | Model data sensor, kontrol, pengaturan, dan riwayat. |
-| `services/firebase_service.dart` | Listener RTDB, status perangkat, dan pengiriman perintah. |
-| `services/history_service.dart` | Pencatatan serta pembacaan riwayat aktivitas. |
-| `screens/` | Halaman utama aplikasi. |
-| `widgets/` | Komponen UI yang dapat digunakan kembali. |
-| `utils/` | Konfigurasi tema dan konstanta aplikasi. |
-| `esp32/` | Firmware ESP32. |
+## Struktur Database
 
-##  Konfigurasi Firebase
-
-### 1. Membuat Firebase Project
-
-1. Buka [Firebase Console](https://console.firebase.google.com/).
-2. Buat project baru.
-3. Aktifkan **Realtime Database**.
-4. Pilih lokasi database sesuai kebutuhan.
-
-### 2. Mendaftarkan Aplikasi Android
-
-Gunakan package name berikut:
-
-```text
-com.smartroom.iot.smart_room_monitoring
-```
-
-### 3. Menambahkan Konfigurasi Firebase
-
-Unduh file `google-services.json` dari Firebase Console, kemudian letakkan pada:
-
-```text
-android/app/google-services.json
-```
-
-### 4. Konfigurasi URL Database
-
-Jika URL database tidak terdeteksi secara otomatis atau menggunakan lokasi regional tertentu, sesuaikan konfigurasi:
-
-```dart
-AppConstants.firebaseDatabaseUrl
-```
-
-Lokasi file:
-
-```text
-lib/utils/constants.dart
-```
-
-## 🚀 Instalasi dan Menjalankan Aplikasi
-
-Pastikan perangkat pengembangan sudah memiliki:
-
-- Flutter SDK.
-- Dart SDK.
-- Android Studio atau VS Code.
-- Android SDK.
-- Konfigurasi Firebase.
-
-### 1. Clone Repository
-
-```bash
-git clone https://github.com/USERNAME/REPOSITORY.git
-```
-
-Ganti `USERNAME/REPOSITORY` dengan alamat repository GitHub yang sebenarnya.
-
-### 2. Masuk ke Direktori Proyek
-
-```bash
-cd ambajaya-smartroom
-```
-
-### 3. Install Dependencies
-
-```bash
-flutter pub get
-```
-
-### 4. Periksa Kode
-
-```bash
-flutter analyze
-```
-
-### 5. Jalankan Unit Test
-
-```bash
-flutter test
-```
-
-### 6. Jalankan Aplikasi
-
-```bash
-flutter run
-```
-
-##  Build APK
-
-Untuk menghasilkan APK Android versi debug:
-
-```bash
-flutter build apk --debug
-```
-
-File APK akan dihasilkan pada:
-
-```text
-build/app/outputs/flutter-apk/app-debug.apk
-```
-
-## 🗄 Struktur Firebase Realtime Database
-
-Gunakan struktur data berikut sebagai acuan awal:
-
+### 1. Firebase Realtime Database (`smart_room`)
 ```json
 {
   "smart_room": {
@@ -276,6 +121,7 @@ Gunakan struktur data berikut sebagai acuan awal:
     },
     "control": {
       "buzzer": false,
+      "led": false,
       "mode": "automatic"
     },
     "settings": {
@@ -286,95 +132,63 @@ Gunakan struktur data berikut sebagai acuan awal:
   }
 }
 ```
+Riwayat aktivitas disimpan pada `smart_room/history`.
 
-### Keterangan Data
+### 2. Cloud Firestore (`users/{uid}`)
+- `users/{uid}`: `email`, `fcmToken`, `preferredCity`, `updatedAtMs`
+- `users/{uid}/devices/{deviceId}`: `name`, `location`, `temperatureLimit`, `humidityLimit`, `ldrLimit`, `lastTemperature`, `lastHumidity`, `lastLdr`, `irDetected`, `buzzer`, `led`, `mode`, `espStatus`, `updatedAtMs`
+- `users/{uid}/logs/{logId}`: `category`, `severity`, `title`, `description`, `timestampMs`, `source`
 
-**Sensors (`smart_room/sensors`)**
+### 3. SQLite Lokal (`ambajaya_smartroom.db`, v2)
+- `sensor_cache`: cache nilai sensor terakhir, kontrol (`buzzer`, `led`, `mode`), ambang batas, dan cuaca luar.
+- `offline_events`: log kejadian & antrean sinkronisasi (`is_synced = 0` saat offline).
 
-| Key | Tipe Data | Keterangan |
-|---|---|---|
-| `temperature` | Number | Nilai suhu ruangan. |
-| `humidity` | Number | Nilai kelembapan. |
-| `ir_detected` | Boolean | Status deteksi objek. |
-| `ldr_value` | Number | Nilai analog sensor LDR. |
-| `last_update` | Number | Timestamp pembaruan sensor. |
+### 4. Endpoint REST API
+- **GET Cuaca Luar:** `https://api.open-meteo.com/v1/forecast`
+- **POST Laporan Kondisi Ruangan:** `https://jsonplaceholder.typicode.com/posts`
 
-**Control (`smart_room/control`)**
+---
 
-| Key | Tipe Data | Keterangan |
-|---|---|---|
-| `buzzer` | Boolean | Status buzzer. |
-| `mode` | String | Mode `automatic` atau `manual`. |
+## Konfigurasi Firebase & Keamanan
 
-**Settings (`smart_room/settings`)**
+1. Letakkan file konfigurasi Firebase Android pada `android/app/google-services.json` dan sesuaikan `AppConstants.firebaseDatabaseUrl` di `lib/utils/constants.dart` bila diperlukan.
+2. Publikasikan aturan keamanan Firestore di `firestore.rules` (membatasi akses read/write hanya untuk `request.auth != null && request.auth.uid == userId`).
+3. Untuk build rilis bertanda tangan, buat `android/key.properties` dan keystore `.jks` secara lokal (**tidak boleh di-commit**; keduanya sudah dikecualikan di `.gitignore`).
 
-| Key | Tipe Data | Keterangan |
-|---|---|---|
-| `temperature_limit` | Number | Ambang batas suhu. |
-| `humidity_limit` | Number | Ambang batas kelembapan. |
-| `ldr_limit` | Number | Ambang batas cahaya. |
+---
 
-Riwayat aktivitas disimpan pada:
+## Instalasi, Pengujian, dan Build Rilis
 
-```text
-smart_room/history
+### 1. Unduh Dependensi & Analisis Statis
+```bash
+flutter pub get
+flutter analyze
 ```
 
-##  Konfigurasi Hardware
-
-Sistem menggunakan ESP32 DevKit V1 sebagai mikrokontroler utama.
-
-| Komponen | Fungsi |
-|---|---|
-| ESP32 DevKit V1 | Pemrosesan dan komunikasi Wi-Fi. |
-| DHT11 | Membaca suhu dan kelembapan. |
-| FC-51 | Mendeteksi keberadaan objek. |
-| LDR | Membaca intensitas cahaya. |
-| Passive Buzzer | Memberikan peringatan suara. |
-
-Firmware referensi tersedia pada:
-
-```text
-esp32/smart_room_esp32.ino
+### 2. Jalankan Unit Test & Widget Test
+```bash
+flutter test
 ```
 
-Pastikan konfigurasi GPIO pada firmware sesuai dengan rangkaian hardware yang digunakan.
-
-##  Catatan Pengembangan
-
-### Windows: Kendala Path Gradle
-
-Jika folder proyek berada di dalam path yang mengandung karakter `&`, misalnya:
-
-```text
-D:\Kuliah Semester 5\UAS Sensor & IOT\Mobile
+### 3. Jalankan Integration Test pada Perangkat Android
+```bash
+flutter test integration_test/app_test.dart -d <device_id>
 ```
 
-Proses build melalui `android/gradlew.bat` dapat mengalami kegagalan ketika dijalankan melalui `cmd.exe`.
-
-**Solusi:**
-
-Pindahkan proyek ke direktori tanpa karakter khusus atau gunakan perintah `subst`:
-
-```cmd
-subst S: "D:\Kuliah Semester 5\UAS Sensor & IOT\Mobile"
-```
-
-Kemudian jalankan build dari drive virtual:
-
-```cmd
-S:
+### 4. Build Debug / Release APK & Android App Bundle (AAB)
+```bash
 flutter build apk --debug
+flutter build apk --release
+flutter build appbundle --release
 ```
+Hasil build tersedia pada:
+- `build/app/outputs/flutter-apk/app-debug.apk`
+- `build/app/outputs/flutter-apk/app-release.apk`
+- `build/app/outputs/bundle/release/app-release.aab`
 
 ---
 
-##  Tujuan Proyek
+## Catatan Pengembangan
 
-Ambajaya SmartRoom dikembangkan sebagai implementasi konsep **Internet of Things (IoT)** yang mengintegrasikan sensor, mikrokontroler, layanan cloud, dan aplikasi mobile dalam satu sistem pemantauan ruangan.
-
-Proyek ini juga menjadi sarana penerapan pengembangan aplikasi Flutter, komunikasi perangkat IoT, serta pengelolaan data menggunakan Firebase Realtime Database.
-
----
-
-**Ambajaya SmartRoom — Smart Monitoring, Smarter Living.**
+- Untuk `flutter run` / `flutter build` di Windows jika path proyek mengandung karakter `&` (misalnya `D:\Kuliah Semester 5\UAS Sensor & IOT\Mobile`), `android/gradlew.bat` sudah dilengkapi pengutipan variabel `DIRNAME`, `APP_HOME`, dan `CLASSPATH`, serta `kotlin.incremental=false` pada `android/gradle.properties`.
+- Jangan menuliskan kredensial WiFi, password, atau `key.properties` ke dalam repository Git.
