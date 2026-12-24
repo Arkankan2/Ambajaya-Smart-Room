@@ -146,91 +146,112 @@ class _SettingsPageState extends State<SettingsPage> {
       children: [
         if (state.isMockup) ...[
           const MockupDataBanner(),
-          const SizedBox(height: 12),
+          const SizedBox(height: 14),
         ],
-        _ThresholdCard(
-          icon: Icons.thermostat_rounded,
-          accentColor: AppTheme.statusDanger,
-          title: 'Batas Suhu',
-          subtitle: 'Atur Batas Suhu',
-          valueLabel: '${_temperatureLimit.toStringAsFixed(1)} °C',
-          value: _temperatureLimit,
-          min: 15,
-          max: 50,
-          divisions: 70,
-          onChanged: (val) {
-            setState(() {
-              _temperatureLimit = val;
-              _hasLocalEdits = true;
-            });
-          },
+        const _SettingsCategoryHeader(
+          icon: Icons.tune_rounded,
+          title: 'Ambang Batas Sensor',
+          badge: 'RTDB',
         ),
-        const SizedBox(height: 12),
-        _ThresholdCard(
-          icon: Icons.water_drop_rounded,
-          accentColor: AppTheme.cyanAccent,
-          title: 'Batas Kelembapan',
-          subtitle: 'Atur Batas Kelembapann',
-          valueLabel: '${_humidityLimit.toStringAsFixed(1)} %',
-          value: _humidityLimit,
-          min: 20,
-          max: 95,
-          divisions: 75,
-          onChanged: (val) {
-            setState(() {
-              _humidityLimit = val;
-              _hasLocalEdits = true;
-            });
-          },
-        ),
-        const SizedBox(height: 12),
-        _ThresholdCard(
-          icon: Icons.light_mode_rounded,
-          accentColor: AppTheme.statusWarning,
-          title: 'Batas Cahaya LDR',
-          subtitle: 'Atur Batas Kegelapan (Semakin Tinggi ADC,Semakin gelap)',
-          valueLabel: '$_ldrLimit ADC',
-          value: _ldrLimit.toDouble(),
-          min: 200,
-          max: 3800,
-          divisions: 72,
-          onChanged: (val) {
-            setState(() {
-              _ldrLimit = val.round();
-              _hasLocalEdits = true;
-            });
-          },
-        ),
-        const SizedBox(height: 16),
-        Row(
-          children: [
-            Expanded(
-              child: OutlinedButton(
-                onPressed: isSaving ? null : _resetDefaults,
-                child: const Text('Default'),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              flex: 2,
-              child: ElevatedButton.icon(
-                onPressed: canSave ? _handleSave : null,
-                icon: isSaving
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: AppTheme.baseWhite,
+        const SizedBox(height: 8),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _ThresholdSectionItem(
+                  icon: Icons.thermostat_rounded,
+                  accentColor: AppTheme.navyPrimary,
+                  title: 'Batas Suhu',
+                  valueLabel: '${_temperatureLimit.toStringAsFixed(1)} °C',
+                  value: _temperatureLimit,
+                  min: 15,
+                  max: 50,
+                  divisions: 70,
+                  onChanged: (val) {
+                    setState(() {
+                      _temperatureLimit = val;
+                      _hasLocalEdits = true;
+                    });
+                  },
+                ),
+                const Divider(height: 20, color: AppTheme.borderSubtle),
+                _ThresholdSectionItem(
+                  icon: Icons.water_drop_rounded,
+                  accentColor: AppTheme.cyanAccent,
+                  title: 'Batas Kelembapan',
+                  valueLabel: '${_humidityLimit.toStringAsFixed(1)} %',
+                  value: _humidityLimit,
+                  min: 20,
+                  max: 95,
+                  divisions: 75,
+                  onChanged: (val) {
+                    setState(() {
+                      _humidityLimit = val;
+                      _hasLocalEdits = true;
+                    });
+                  },
+                ),
+                const Divider(height: 20, color: AppTheme.borderSubtle),
+                _ThresholdSectionItem(
+                  icon: Icons.light_mode_rounded,
+                  accentColor: AppTheme.statusWarning,
+                  title: 'Batas Cahaya LDR',
+                  valueLabel: '$_ldrLimit ADC',
+                  value: _ldrLimit.toDouble(),
+                  min: 200,
+                  max: 3800,
+                  divisions: 72,
+                  onChanged: (val) {
+                    setState(() {
+                      _ldrLimit = val.round();
+                      _hasLocalEdits = true;
+                    });
+                  },
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: isSaving ? null : _resetDefaults,
+                        child: const Text('Default'),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      flex: 2,
+                      child: ElevatedButton.icon(
+                        onPressed: canSave ? _handleSave : null,
+                        icon: isSaving
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: AppTheme.baseWhite,
+                                ),
+                              )
+                            : const Icon(Icons.save_rounded),
+                        label: Text(
+                          isSaving ? 'Menyimpan...' : 'Simpan Pengaturan',
                         ),
-                      )
-                    : const Icon(Icons.save_rounded),
-                label: Text(isSaving ? 'Menyimpan...' : 'Simpan Pengaturan'),
-              ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ),
-          ],
+          ),
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 18),
+        const _SettingsCategoryHeader(
+          icon: Icons.smartphone_rounded,
+          title: 'Preferensi Aplikasi',
+          badge: 'Lokal',
+        ),
+        const SizedBox(height: 8),
         _PreferencesCard(
           preferences: provider.preferences,
           onUnitChanged: (unit) =>
@@ -238,7 +259,13 @@ class _SettingsPageState extends State<SettingsPage> {
           onAlertsChanged: (enabled) =>
               context.read<SmartRoomProvider>().setAlertsEnabled(enabled),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 18),
+        const _SettingsCategoryHeader(
+          icon: Icons.cloud_done_outlined,
+          title: 'Layanan Firebase',
+          badge: 'Cloud',
+        ),
+        const SizedBox(height: 8),
         _FirestoreDevicesCard(
           uid: uid,
           streamFactory: () =>
@@ -257,7 +284,13 @@ class _SettingsPageState extends State<SettingsPage> {
               ? () => _copyFcmToken(provider.fcmToken!)
               : null,
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 18),
+        const _SettingsCategoryHeader(
+          icon: Icons.developer_board_rounded,
+          title: 'Perangkat & Akun',
+          badge: 'Sistem',
+        ),
+        const SizedBox(height: 8),
         const _HardwarePinInfoCard(),
         const SizedBox(height: 12),
         _AccountSessionCard(
@@ -338,12 +371,74 @@ class _DeviceFormDialogState extends State<_DeviceFormDialog> {
   }
 }
 
-class _ThresholdCard extends StatelessWidget {
-  const _ThresholdCard({
+class _SettingsCategoryHeader extends StatelessWidget {
+  const _SettingsCategoryHeader({
+    required this.icon,
+    required this.title,
+    required this.badge,
+  });
+
+  final IconData icon;
+  final String title;
+  final String badge;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 2),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(7),
+            decoration: BoxDecoration(
+              color: AppTheme.navyPrimary.withValues(alpha: 0.08),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(icon, size: 17, color: AppTheme.navyPrimary),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 14.5,
+                fontWeight: FontWeight.w800,
+                color: AppTheme.navyDark,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+            decoration: BoxDecoration(
+              color: AppTheme.cyanLight,
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(
+                color: AppTheme.cyanAccent.withValues(alpha: 0.35),
+              ),
+            ),
+            child: Text(
+              badge,
+              style: const TextStyle(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w800,
+                color: AppTheme.navyPrimary,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ThresholdSectionItem extends StatelessWidget {
+  const _ThresholdSectionItem({
     required this.icon,
     required this.accentColor,
     required this.title,
-    required this.subtitle,
     required this.valueLabel,
     required this.value,
     required this.min,
@@ -355,7 +450,6 @@ class _ThresholdCard extends StatelessWidget {
   final IconData icon;
   final Color accentColor;
   final String title;
-  final String subtitle;
   final String valueLabel;
   final double value;
   final double min;
@@ -365,82 +459,67 @@ class _ThresholdCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
           children: [
-            Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(9),
-                  decoration: BoxDecoration(
-                    color: accentColor.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(11),
-                  ),
-                  child: Icon(icon, color: accentColor, size: 20),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        style: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w800,
-                          color: AppTheme.textPrimary,
-                        ),
-                      ),
-                      Text(
-                        subtitle,
-                        style: const TextStyle(
-                          fontSize: 11.5,
-                          color: AppTheme.textSecondary,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 5,
-                  ),
-                  decoration: BoxDecoration(
-                    color: AppTheme.navyPrimary.withValues(alpha: 0.08),
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 180),
-                    child: Text(
-                      valueLabel,
-                      key: ValueKey(valueLabel),
-                      style: const TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w800,
-                        color: AppTheme.navyPrimary,
-                        fontFeatures: [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                  ),
-                ),
-              ],
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: accentColor.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(11),
+              ),
+              child: Icon(icon, color: accentColor, size: 19),
             ),
-            const SizedBox(height: 6),
-            Slider(
-              value: value,
-              min: min,
-              max: max,
-              divisions: divisions,
-              onChanged: onChanged,
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w800,
+                  color: AppTheme.textPrimary,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 10,
+                vertical: 5,
+              ),
+              decoration: BoxDecoration(
+                color: AppTheme.navyPrimary.withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 180),
+                child: Text(
+                  valueLabel,
+                  key: ValueKey(valueLabel),
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                    color: AppTheme.navyPrimary,
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
             ),
           ],
         ),
-      ),
+        const SizedBox(height: 2),
+        Slider(
+          value: value,
+          min: min,
+          max: max,
+          divisions: divisions,
+          onChanged: onChanged,
+        ),
+      ],
     );
   }
 }
@@ -460,19 +539,10 @@ class _PreferencesCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-              'Preferensi Aplikasi',
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w800,
-                color: AppTheme.navyDark,
-              ),
-            ),
-            const SizedBox(height: 10),
             Row(
               children: [
                 const Expanded(
@@ -481,8 +551,8 @@ class _PreferencesCard extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w700,
                       color: AppTheme.textPrimary,
                     ),
                   ),
@@ -497,6 +567,7 @@ class _PreferencesCard extends StatelessWidget {
                       selected: selected,
                       onSelected: (_) => onUnitChanged(unit),
                       selectedColor: AppTheme.navyPrimary,
+                      backgroundColor: AppTheme.background,
                       labelStyle: TextStyle(
                         color: selected ? AppTheme.baseWhite : AppTheme.textPrimary,
                         fontWeight: FontWeight.w700,
@@ -507,14 +578,62 @@ class _PreferencesCard extends StatelessWidget {
                 ),
               ],
             ),
-            const Divider(height: 16, color: AppTheme.borderSubtle),
+            const Divider(height: 18, color: AppTheme.borderSubtle),
+            Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    'Kota Cuaca',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w700,
+                      color: AppTheme.textPrimary,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppTheme.background,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: AppTheme.borderSubtle),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.location_on_outlined,
+                        size: 14,
+                        color: AppTheme.cyanAccent,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        preferences.weatherCity,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: AppTheme.navyPrimary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const Divider(height: 14, color: AppTheme.borderSubtle),
             SwitchListTile.adaptive(
               contentPadding: EdgeInsets.zero,
               title: const Text(
                 'Peringatan Suhu & Kelembapan',
                 style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w700,
                   color: AppTheme.textPrimary,
                 ),
               ),
@@ -620,11 +739,21 @@ class _FirestoreDevicesCardState extends State<_FirestoreDevicesCard> {
                 }
                 final devices = snapshot.data ?? const [];
                 if (devices.isEmpty) {
-                  return const Text(
-                    'Belum ada perangkat tersimpan untuk akun ini.',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: AppTheme.textSecondary,
+                  return Container(
+                    width: double.infinity,
+                    margin: const EdgeInsets.only(top: 6),
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: AppTheme.background,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: AppTheme.borderSubtle),
+                    ),
+                    child: const Text(
+                      'Belum ada perangkat.',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: AppTheme.textSecondary,
+                      ),
                     ),
                   );
                 }
@@ -733,7 +862,7 @@ class _FcmStatusCard extends StatelessWidget {
 
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -758,38 +887,55 @@ class _FcmStatusCard extends StatelessWidget {
               ],
             ),
             if (errorMessage != null) ...[
-              const SizedBox(height: 6),
-              Text(
-                errorMessage!,
-                style: const TextStyle(
-                  fontSize: 11.5,
-                  color: AppTheme.statusDanger,
+              const SizedBox(height: 8),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: AppTheme.navyDark.withValues(alpha: 0.05),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: AppTheme.borderSubtle),
+                ),
+                child: Text(
+                  errorMessage!,
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    color: AppTheme.statusDanger,
+                  ),
                 ),
               ),
             ],
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    'Token: $tokenPreview',
-                    style: const TextStyle(
-                      fontSize: 12,
-                      color: AppTheme.textSecondary,
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: AppTheme.background,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: AppTheme.borderSubtle),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Token: $tokenPreview',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppTheme.textSecondary,
+                      ),
+                      overflow: TextOverflow.ellipsis,
                     ),
-                    overflow: TextOverflow.ellipsis,
                   ),
-                ),
-                if (onCopyToken != null)
-                  TextButton.icon(
-                    onPressed: onCopyToken,
-                    icon: const Icon(Icons.copy_rounded, size: 16),
-                    label: const Text('Salin'),
-                  ),
-              ],
+                  if (onCopyToken != null)
+                    TextButton.icon(
+                      onPressed: onCopyToken,
+                      icon: const Icon(Icons.copy_rounded, size: 15),
+                      label: const Text('Salin'),
+                    ),
+                ],
+              ),
             ),
             if (lastNotification != null) ...[
-              const Divider(height: 14, color: AppTheme.borderSubtle),
+              const Divider(height: 16, color: AppTheme.borderSubtle),
               Text(
                 'Terakhir (${lastNotification!.deliveryState.label}): ${lastNotification!.title}',
                 style: const TextStyle(
@@ -820,7 +966,7 @@ class _HardwarePinInfoCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return const Card(
       child: Padding(
-        padding: EdgeInsets.all(14),
+        padding: EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -832,16 +978,31 @@ class _HardwarePinInfoCard extends StatelessWidget {
                 color: AppTheme.navyDark,
               ),
             ),
-            SizedBox(height: 8),
+            SizedBox(height: 10),
             Wrap(
               spacing: 8,
               runSpacing: 8,
               children: [
-                _PinChip(label: 'FC-51: ${AppConstants.pinFc51}'),
-                _PinChip(label: 'DHT11: ${AppConstants.pinDht11}'),
-                _PinChip(label: 'LDR: ${AppConstants.pinLdr}'),
-                _PinChip(label: 'Buzzer: ${AppConstants.pinBuzzer}'),
-                _PinChip(label: 'LED: ${AppConstants.pinLed}'),
+                _PinChip(
+                  icon: Icons.sensors_rounded,
+                  label: 'FC-51: ${AppConstants.pinFc51}',
+                ),
+                _PinChip(
+                  icon: Icons.thermostat_rounded,
+                  label: 'DHT11: ${AppConstants.pinDht11}',
+                ),
+                _PinChip(
+                  icon: Icons.light_mode_rounded,
+                  label: 'LDR: ${AppConstants.pinLdr}',
+                ),
+                _PinChip(
+                  icon: Icons.volume_up_rounded,
+                  label: 'Buzzer: ${AppConstants.pinBuzzer}',
+                ),
+                _PinChip(
+                  icon: Icons.lightbulb_rounded,
+                  label: 'LED: ${AppConstants.pinLed}',
+                ),
               ],
             ),
           ],
@@ -852,26 +1013,37 @@ class _HardwarePinInfoCard extends StatelessWidget {
 }
 
 class _PinChip extends StatelessWidget {
-  const _PinChip({required this.label});
+  const _PinChip({
+    required this.icon,
+    required this.label,
+  });
 
+  final IconData icon;
   final String label;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
       decoration: BoxDecoration(
         color: AppTheme.background,
         borderRadius: BorderRadius.circular(10),
         border: Border.all(color: AppTheme.borderSubtle),
       ),
-      child: Text(
-        label,
-        style: const TextStyle(
-          fontSize: 12,
-          fontWeight: FontWeight.w700,
-          color: AppTheme.navyPrimary,
-        ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 14, color: AppTheme.cyanAccent),
+          const SizedBox(width: 6),
+          Text(
+            label,
+            style: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: AppTheme.navyPrimary,
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -890,17 +1062,28 @@ class _AccountSessionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final initial = userEmail.isNotEmpty && userEmail != '-'
+        ? userEmail[0].toUpperCase()
+        : 'U';
+
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.all(16),
         child: Row(
           children: [
-            const Icon(
-              Icons.account_circle_outlined,
-              color: AppTheme.navyPrimary,
-              size: 26,
+            CircleAvatar(
+              radius: 20,
+              backgroundColor: AppTheme.navyPrimary,
+              child: Text(
+                initial,
+                style: const TextStyle(
+                  color: AppTheme.baseWhite,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 15,
+                ),
+              ),
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -908,7 +1091,7 @@ class _AccountSessionCard extends StatelessWidget {
                   Text(
                     userEmail,
                     style: const TextStyle(
-                      fontSize: 12.5,
+                      fontSize: 13,
                       fontWeight: FontWeight.w700,
                       color: AppTheme.textPrimary,
                     ),
@@ -925,6 +1108,7 @@ class _AccountSessionCard extends StatelessWidget {
                 ],
               ),
             ),
+            const SizedBox(width: 8),
             OutlinedButton.icon(
               onPressed: onSignOut,
               icon: const Icon(Icons.logout_rounded, size: 17),

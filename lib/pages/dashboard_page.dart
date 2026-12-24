@@ -138,7 +138,6 @@ class DashboardPage extends StatelessWidget {
 
     return SensorCard(
       title: 'Suhu Ruangan',
-      subtitle: '',
       valueText: provider.formatTemperature(temp),
       unit: provider.temperatureUnitSymbol,
       icon: Icons.thermostat_rounded,
@@ -172,7 +171,6 @@ class DashboardPage extends StatelessWidget {
 
     return SensorCard(
       title: 'Kelembapan',
-      subtitle: '',
       valueText: hasValue ? hum.toStringAsFixed(1) : '--',
       unit: '%',
       icon: Icons.water_drop_rounded,
@@ -207,7 +205,6 @@ class DashboardPage extends StatelessWidget {
 
     return SensorCard(
       title: 'Cahaya',
-      subtitle: '',
       valueText: ldr != null ? '$ldr' : '--',
       unit: 'ADC',
       icon: Icons.light_mode_rounded,
@@ -239,7 +236,6 @@ class DashboardPage extends StatelessWidget {
 
     return SensorCard(
       title: 'Objek IR',
-      subtitle: '',
       valueText: !hasValue ? '--' : (detected ? 'Ada' : 'Kosong'),
       icon: detected == true
           ? Icons.motion_photos_on_rounded

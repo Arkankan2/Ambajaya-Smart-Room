@@ -39,6 +39,8 @@ class _SensorCardState extends State<SensorCard> {
 
   @override
   Widget build(BuildContext context) {
+    final hasSubtitle =
+        widget.subtitle != null && widget.subtitle!.trim().isNotEmpty;
     final isAlert = widget.statusTone == IndicatorTone.warning ||
         widget.statusTone == IndicatorTone.danger;
     final alertColor = widget.statusTone == IndicatorTone.danger
@@ -108,7 +110,9 @@ class _SensorCardState extends State<SensorCard> {
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                      crossAxisAlignment: hasSubtitle
+                          ? CrossAxisAlignment.start
+                          : CrossAxisAlignment.center,
                       children: [
                         AnimatedContainer(
                           duration: const Duration(milliseconds: 260),
@@ -136,6 +140,7 @@ class _SensorCardState extends State<SensorCard> {
                         const SizedBox(width: 10),
                         Expanded(
                           child: Column(
+                            mainAxisSize: MainAxisSize.min,
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
@@ -145,11 +150,12 @@ class _SensorCardState extends State<SensorCard> {
                                   fontWeight: FontWeight.w800,
                                   color: AppTheme.textPrimary,
                                   letterSpacing: -0.1,
+                                  height: 1.2,
                                 ),
-                                maxLines: 1,
+                                maxLines: hasSubtitle ? 1 : 2,
                                 overflow: TextOverflow.ellipsis,
                               ),
-                              if (widget.subtitle != null) ...[
+                              if (hasSubtitle) ...[
                                 const SizedBox(height: 2),
                                 Text(
                                   widget.subtitle!,

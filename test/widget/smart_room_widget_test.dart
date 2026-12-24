@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:smart_room_monitoring/main.dart';
 import 'package:smart_room_monitoring/models/sensor_model.dart';
 import 'package:smart_room_monitoring/pages/monitoring_page.dart';
+import 'package:smart_room_monitoring/pages/settings_page.dart';
 import 'package:smart_room_monitoring/services/fcm_service.dart';
 import 'package:smart_room_monitoring/storage/preferences_service.dart';
 
@@ -465,11 +466,23 @@ void main() {
         await tester.tap(find.text('Batas'));
         await tester.pumpAndSettle();
 
+        final settingsScrollable = find
+            .descendant(
+              of: find.byType(SettingsPage),
+              matching: find.byType(Scrollable),
+            )
+            .first;
+
         await tester.scrollUntilVisible(
-          find.text('Perangkat Cloud Firestore'),
+          find.text('Tambah'),
           200,
-          scrollable: find.byType(Scrollable).last,
+          scrollable: settingsScrollable,
         );
+        await Scrollable.ensureVisible(
+          tester.element(find.text('Tambah')),
+          alignment: 0.5,
+        );
+        await tester.pumpAndSettle();
         await tester.tap(find.text('Tambah'));
         await tester.pumpAndSettle();
 
@@ -489,8 +502,13 @@ void main() {
         await tester.scrollUntilVisible(
           find.text('Notifikasi FCM'),
           200,
-          scrollable: find.byType(Scrollable).last,
+          scrollable: settingsScrollable,
         );
+        await Scrollable.ensureVisible(
+          tester.element(find.text('Notifikasi FCM')),
+          alignment: 0.5,
+        );
+        await tester.pumpAndSettle();
         expect(find.text('Diizinkan'), findsOneWidget);
       },
     );
