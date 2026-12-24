@@ -7,14 +7,15 @@
  *
  * Sinkron dengan Firebase Realtime Database (REST API):
  *   /smart_room/sensors  -> temperature, humidity, ir_detected, ldr_value, last_update
- *   /smart_room/control  -> buzzer, mode ("automatic" | "manual")
- *   /smart_room/settings -> temperature_limit, humidity_limit, ldr_limit
+ *   /smart_room/control  -> buzzer, led, mode ("automatic" | "manual")
+ *   /smart_room/settings -> temperature_limit, humidity_limit, ldr_limit (dibaca aplikasi Flutter)
  *
  * Konfigurasi Pin ESP32:
  *   - FC-51 OUT      : GPIO 27
  *   - DHT11 DATA     : GPIO 4
  *   - LDR AO         : GPIO 34
  *   - Passive Buzzer : GPIO 26
+ *   - LED Kecil      : GPIO 25
  */
 
 #include <WiFi.h>
@@ -41,14 +42,12 @@ HTTPClient apiHttp;
 WiFiClientSecure streamClient;
 SemaphoreHandle_t stateMutex = nullptr;
 
-// Ambang batas & status kontrol (sinkron dengan Firebase)
-float tempLimit = 30.0f;
-float humLimit = 70.0f;
-int ldrLimit = 1500;
+// Status kontrol (sinkron dengan Firebase)
 String currentMode = "automatic";
 bool remoteBuzzer = false;
 bool remoteLed = false;
 bool autoBuzzerTarget = false;
+bool hasInitialControlSync = false;
 
 // Snapshot sensor terbaru dari loop() (Core 1) ke firebaseTask (Core 0)
 float sharedTemp = NAN;
@@ -71,16 +70,17 @@ bool hasInitialUpload = false;
 
 unsigned long lastDhtSampleMs = 0;
 unsigned long lastFastSensorSampleMs = 0;
-unsigned long lastSettingsPollMs = 0;
 unsigned long lastControlFallbackPollMs = 0;
+unsigned long lastAutoControlSyncAttemptMs = 0;
 unsigned long lastSensorUploadMs = 0;
 unsigned long lastWifiRetryMs = 0;
 
 const unsigned long DHT_SAMPLE_INTERVAL_MS = 2000;
 const unsigned long FAST_SENSOR_INTERVAL_MS = 200;
-const unsigned long SETTINGS_POLL_INTERVAL_MS = 10000;
 const unsigned long CONTROL_FALLBACK_POLL_MS = 1000;
+const unsigned long CONTROL_SYNC_RETRY_MS = 1500;
 const unsigned long SENSOR_HEARTBEAT_MS = 8000; // Di bawah threshold offline 15 detik
+const unsigned long WIFI_CONNECT_TIMEOUT_MS = 12000;
 const unsigned long WIFI_RETRY_INTERVAL_MS = 5000;
 const unsigned long SSE_RETRY_INTERVAL_MS = 2000;
 const unsigned long SSE_ACTIVITY_TIMEOUT_MS = 45000;
@@ -209,15 +209,29 @@ int readAveragedLdr() {
 // ==================== HELPER PARSING JSON RINGAN ====================
 int findJsonValueStart(const String& json, const String& key) {
   String pattern = "\"" + key + "\"";
-  int keyIdx = json.indexOf(pattern);
-  if (keyIdx < 0) return -1;
-  int colonIdx = json.indexOf(':', keyIdx + pattern.length());
-  if (colonIdx < 0) return -1;
-  int idx = colonIdx + 1;
-  while (idx < (int)json.length() && (json[idx] == ' ' || json[idx] == '\t' || json[idx] == '\n' || json[idx] == '\r')) {
-    idx++;
+  int searchFrom = 0;
+  while (searchFrom < (int)json.length()) {
+    int keyIdx = json.indexOf(pattern, searchFrom);
+    if (keyIdx < 0) return -1;
+
+    int afterKey = keyIdx + pattern.length();
+    while (afterKey < (int)json.length() &&
+           (json[afterKey] == ' ' || json[afterKey] == '\t' ||
+            json[afterKey] == '\n' || json[afterKey] == '\r')) {
+      afterKey++;
+    }
+    if (afterKey < (int)json.length() && json[afterKey] == ':') {
+      int idx = afterKey + 1;
+      while (idx < (int)json.length() &&
+             (json[idx] == ' ' || json[idx] == '\t' ||
+              json[idx] == '\n' || json[idx] == '\r')) {
+        idx++;
+      }
+      return idx;
+    }
+    searchFrom = keyIdx + pattern.length();
   }
-  return idx;
+  return -1;
 }
 
 bool extractJsonBool(const String& json, const String& key, bool& outVal) {
@@ -237,10 +251,19 @@ bool extractJsonBool(const String& json, const String& key, bool& outVal) {
 bool extractJsonString(const String& json, const String& key, String& outVal) {
   int idx = findJsonValueStart(json, key);
   if (idx < 0 || idx >= (int)json.length() || json[idx] != '"') return false;
-  int endIdx = json.indexOf('"', idx + 1);
-  if (endIdx < 0) return false;
-  outVal = json.substring(idx + 1, endIdx);
-  return true;
+  outVal = "";
+  for (int i = idx + 1; i < (int)json.length(); i++) {
+    char c = json[i];
+    if (c == '\\' && i + 1 < (int)json.length()) {
+      outVal += json[++i];
+      continue;
+    }
+    if (c == '"') {
+      return true;
+    }
+    outVal += c;
+  }
+  return false;
 }
 
 bool extractJsonFloat(const String& json, const String& key, float& outVal) {
@@ -300,7 +323,7 @@ void applyControlUpdate(
   bool hasBuzzer,
   bool buzzerVal,
   bool hasLed,
-  bool ledVal,
+  bool ledVal
 ) {
   if (!hasMode && !hasBuzzer && !hasLed) return;
   if (stateMutex != nullptr) xSemaphoreTake(stateMutex, portMAX_DELAY);
@@ -363,9 +386,9 @@ bool firebasePatch(const String& path, const String& jsonPayload) {
   return false;
 }
 
-void syncControlFromFirebase() {
+bool syncControlFromFirebase() {
   String body;
-  if (!firebaseGet("/smart_room/control", body)) return;
+  if (!firebaseGet("/smart_room/control", body)) return false;
   String parsedMode;
   bool parsedBuzzer = false;
   bool parsedLed = false;
@@ -373,23 +396,8 @@ void syncControlFromFirebase() {
   bool hasBuzzer = extractJsonBool(body, "buzzer", parsedBuzzer);
   bool hasLed = extractJsonBool(body, "led", parsedLed);
   applyControlUpdate(hasMode, parsedMode, hasBuzzer, parsedBuzzer, hasLed, parsedLed);
-}
-
-void syncSettingsFromFirebase() {
-  String body;
-  if (!firebaseGet("/smart_room/settings", body)) return;
-  float nextTempLimit = tempLimit;
-  float nextHumLimit = humLimit;
-  int nextLdrLimit = ldrLimit;
-  bool hasTemp = extractJsonFloat(body, "temperature_limit", nextTempLimit);
-  bool hasHum = extractJsonFloat(body, "humidity_limit", nextHumLimit);
-  bool hasLdr = extractJsonInt(body, "ldr_limit", nextLdrLimit);
-
-  if (stateMutex != nullptr) xSemaphoreTake(stateMutex, portMAX_DELAY);
-  if (hasTemp) tempLimit = nextTempLimit;
-  if (hasHum) humLimit = nextHumLimit;
-  if (hasLdr) ldrLimit = nextLdrLimit;
-  if (stateMutex != nullptr) xSemaphoreGive(stateMutex);
+  hasInitialControlSync = true;
+  return true;
 }
 
 void closeControlStream() {
@@ -614,10 +622,15 @@ void firebaseTask(void* param) {
       apiSecureClient.stop();
       if (now - lastWifiRetryMs >= WIFI_RETRY_INTERVAL_MS) {
         lastWifiRetryMs = now;
-        WiFi.reconnect();
+        WiFi.disconnect(false);
+        WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
       }
       vTaskDelay(pdMS_TO_TICKS(100));
       continue;
+    }
+
+    if (!hasInitialControlSync) {
+      syncControlFromFirebase();
     }
 
     // 1. Pertahankan koneksi SSE real-time ke /smart_room/control
@@ -634,14 +647,7 @@ void firebaseTask(void* param) {
       syncControlFromFirebase();
     }
 
-    // 2. Polling pengaturan ambang batas setiap 10 detik (koneksi HTTP keep-alive)
-    if (now - lastSettingsPollMs >= SETTINGS_POLL_INTERVAL_MS) {
-      lastSettingsPollMs = now;
-      syncSettingsFromFirebase();
-      pollControlStream();
-    }
-
-    // 3. Sinkronkan status buzzer otomatis ke Firebase jika berubah
+    // 2. Sinkronkan status buzzer otomatis ke Firebase jika berubah (dengan backoff jika gagal)
     String modeSnap;
     bool remoteSnap = false;
     bool autoTargetSnap = false;
@@ -651,7 +657,10 @@ void firebaseTask(void* param) {
     autoTargetSnap = autoBuzzerTarget;
     xSemaphoreGive(stateMutex);
 
-    if (modeSnap == "automatic" && autoTargetSnap != remoteSnap) {
+    if (modeSnap == "automatic" &&
+        autoTargetSnap != remoteSnap &&
+        (lastAutoControlSyncAttemptMs == 0 ||
+         now - lastAutoControlSyncAttemptMs >= CONTROL_SYNC_RETRY_MS)) {
       pollControlStream();
       xSemaphoreTake(stateMutex, portMAX_DELAY);
       modeSnap = currentMode;
@@ -659,8 +668,10 @@ void firebaseTask(void* param) {
       xSemaphoreGive(stateMutex);
 
       if (modeSnap == "automatic") {
+        lastAutoControlSyncAttemptMs = now;
         String ctrlPayload = String("{\"buzzer\":") + (autoTargetSnap ? "true" : "false") + "}";
         if (firebasePatch("/smart_room/control", ctrlPayload)) {
+          lastAutoControlSyncAttemptMs = 0;
           xSemaphoreTake(stateMutex, portMAX_DELAY);
           if (currentMode == "automatic") {
             remoteBuzzer = autoTargetSnap;
@@ -670,7 +681,7 @@ void firebaseTask(void* param) {
       }
     }
 
-    // 4. Kirim data sensor + timestamp server dalam 1 request PATCH (keep-alive)
+    // 3. Kirim data sensor + timestamp server dalam 1 request PATCH (keep-alive)
     float tSnap = NAN;
     float hSnap = NAN;
     bool irSnap = false;
@@ -730,25 +741,43 @@ void setup() {
 
   lastIrDetected = (digitalRead(PIN_FC51) == LOW);
   lastLdrValue = readAveragedLdr();
+  float initTemp = 0.0f;
+  float initHum = 0.0f;
+  if (readDht11(PIN_DHT11, initTemp, initHum)) {
+    lastValidTemp = initTemp;
+    lastValidHum = initHum;
+  }
+  lastDhtSampleMs = millis();
+
+  sharedTemp = lastValidTemp;
+  sharedHum = lastValidHum;
   sharedIrDetected = lastIrDetected;
   sharedLdrValue = lastLdrValue;
+  sensorSampleVersion = 1;
 
   WiFi.mode(WIFI_STA);
   WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
   Serial.print("Menghubungkan ke WiFi");
-  while (WiFi.status() != WL_CONNECTED) {
+  unsigned long wifiStartMs = millis();
+  while (WiFi.status() != WL_CONNECTED &&
+         millis() - wifiStartMs < WIFI_CONNECT_TIMEOUT_MS) {
     delay(400);
     Serial.print(".");
   }
-  Serial.println("\nWiFi terhubung. IP: " + WiFi.localIP().toString());
+  if (WiFi.status() == WL_CONNECTED) {
+    Serial.println("\nWiFi terhubung. IP: " + WiFi.localIP().toString());
+  } else {
+    Serial.println("\nWiFi belum terhubung saat boot, lanjut mode lokal & reconnect di background.");
+  }
 
   stateMutex = xSemaphoreCreateMutex();
   apiSecureClient.setInsecure();
   apiHttp.setReuse(true);
   streamClient.setInsecure();
 
-  syncSettingsFromFirebase();
-  syncControlFromFirebase();
+  if (WiFi.status() == WL_CONNECTED) {
+    syncControlFromFirebase();
+  }
 
   xTaskCreatePinnedToCore(
     firebaseTask,

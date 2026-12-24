@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'auth_gate.dart';
@@ -24,11 +26,16 @@ import 'widgets/account_drawer.dart';
 import 'widgets/app_logo.dart';
 import 'widgets/custom_bottom_nav.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  try {
+    if (Firebase.apps.isEmpty) {
+      await Firebase.initializeApp();
+    }
+    FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
+  } catch (_) {}
   runApp(const SmartRoomApp());
 }
-//test
 class SmartRoomApp extends StatelessWidget {
   const SmartRoomApp({
     super.key,

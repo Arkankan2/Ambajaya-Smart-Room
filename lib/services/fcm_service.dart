@@ -102,8 +102,6 @@ class FcmService implements PushNotificationService {
         await Firebase.initializeApp();
       }
 
-      FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
-
       final settings = await _messaging.requestPermission(
         alert: true,
         badge: true,
@@ -147,6 +145,7 @@ class FcmService implements PushNotificationService {
       });
       _errorMessage = null;
     } catch (e) {
+      _initialized = false;
       _permissionStatus = 'Gagal';
       _errorMessage = e.toString();
     }

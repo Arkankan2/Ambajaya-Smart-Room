@@ -94,7 +94,12 @@ Mobile/
 │       ├── app_theme.dart
 │       └── constants.dart
 ├── test/
-│   └── widget_test.dart
+│   ├── helpers/
+│   │   └── fakes.dart
+│   ├── unit/
+│   │   └── smart_room_unit_test.dart
+│   └── widget/
+│       └── smart_room_widget_test.dart
 ├── integration_test/
 │   └── app_test.dart
 ├── esp32/
